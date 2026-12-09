@@ -55,7 +55,8 @@ class TestFindCondition:
         result = cond.to_dict()
 
         assert result["range"] == "A1:C10"
-        assert result["match_case"] is True
+        # 飞书侧默认：区分大小写、包含匹配、不用正则、公式按计算值匹配
+        assert result["match_case"] is False
         assert result["match_entire_cell"] is False
         assert result["search_by_regex"] is False
         assert result["include_formulas"] is False
@@ -188,7 +189,7 @@ class TestOperationsFindReplace:
 
         condition = request_mock.find.call_args[0][1]
         assert condition["range"] == "TestSheet456!A1:C10"
-        assert condition["match_case"] is True
+        assert condition["match_case"] is False
         assert result["matched_cells"] == []
 
     def test_find_rejects_unsupported_condition(self):
@@ -267,3 +268,49 @@ class TestOperationsMergeSplit:
 
         with pytest.raises(FeiShuException):
             ops.unmerge_cells("A1:B2")
+
+
+@pytest.mark.unit
+class TestMergeRangeLimits:
+    """合并 / 拆分的行列上限校验（飞书限制：单次 5000 行、100 列）"""
+
+    def test_rows_limit(self):
+        ops = _make_operations(Mock())
+
+        with pytest.raises(FeiShuException) as exc:
+            ops.merge_cells("A1:B5001")
+
+        assert "5000" in str(exc.value)
+
+    def test_columns_limit(self):
+        ops = _make_operations(Mock())
+
+        with pytest.raises(FeiShuException) as exc:
+            ops.merge_cells("A1:CW2")
+
+        assert "100" in str(exc.value)
+
+    def test_within_limits_passes(self):
+        request_mock = Mock()
+        ops = _make_operations(request_mock)
+
+        ops.merge_cells("A1:B2")
+        ops.unmerge_cells("A1:B5000")
+
+        request_mock.merge_cells.assert_called_once_with("A1:B2", "MERGE_ALL")
+        request_mock.unmerge_cells.assert_called_once_with("A1:B5000")
+
+    def test_sheet_prefix_is_stripped(self):
+        ops = _make_operations(Mock())
+
+        with pytest.raises(FeiShuException):
+            ops.merge_cells("TestSheet456!A1:B5001")
+
+    def test_unparsable_range_skips_check(self):
+        request_mock = Mock()
+        ops = _make_operations(request_mock)
+
+        # 无法解析的范围交给飞书报错，库层不拦截
+        ops.merge_cells("A1")
+
+        request_mock.merge_cells.assert_called_once_with("A1", "MERGE_ALL")

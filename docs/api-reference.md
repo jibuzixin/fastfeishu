@@ -40,10 +40,10 @@
 - `append_series(add_count, major_dimension)` - 在末尾追加行列
 
 **单元格操作**:
-- `merge_cells(sheet_range, merge_type='MERGE_ALL')` - 合并单元格（MERGE_ALL / MERGE_ROWS / MERGE_COLUMNS）
+- `merge_cells(sheet_range, merge_type='MERGE_ALL')` - 合并单元格（MERGE_ALL / MERGE_ROWS / MERGE_COLUMNS，单次 ≤ 5000 行 × 100 列）
 - `unmerge_cells(sheet_range)` - 拆分单元格
 - `find(find, condition)` - 查找单元格，返回 `matched_cells` / `matched_formula_cells` / `rows_count`
-- `replace(find, replacement, condition)` - 替换单元格，返回结构同 `find`
+- `replace(find, replacement, condition)` - 替换单元格，返回结构同 `find`（单次 ≤ 5000 个单元格，20 次/分钟）
 
 **高级方法**:
 - `get_index_by_col_name(col_name)` - 根据列名获取索引

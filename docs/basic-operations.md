@@ -580,6 +580,8 @@ if __name__ == '__main__':
 | | `MERGE_ROWS` | 按行合并，每行合并成一个单元格 |
 | | `MERGE_COLUMNS` | 按列合并，每列合并成一个单元格 |
 
+> 单次操作范围不可超过 **5000 行、100 列**，超限时库会在本地直接报错。
+
 ### 查找单元格
 
 在指定范围内查找符合条件的单元格位置：
@@ -599,8 +601,8 @@ if __name__ == '__main__':
     # 整格匹配（只有内容完全等于目标才命中）
     s.find('hello', FindCondition('A1:C100', match_entire_cell=True))
 
-    # 区分大小写（注意语义，见下方说明）
-    s.find('hello', FindCondition('A1:C100', match_case=False))
+    # 忽略大小写（注意语义，见下方说明）
+    s.find('hello', FindCondition('A1:C100', match_case=True))
 
     # 正则查找
     s.find(r'case-\d+', FindCondition('A1:C100', search_by_regex=True))
@@ -617,9 +619,15 @@ if __name__ == '__main__':
 | `matched_formula_cells` | 命中的公式单元格地址列表 |
 | `rows_count` | 命中的行数 |
 
-> **关于 `match_case`**：该参数的实际语义与字段名直觉相反（已用真实接口验证）——
-> `True` 表示**忽略大小写**（`hello` 能命中 `Hello`），`False` 才表示**区分大小写**。
-> 库按飞书原样透传，不做翻转。
+**查找条件的两个反直觉语义**（官方文档措辞与实测有出入，以实测为准）：
+
+| 参数 | 官方描述 | 实测行为 |
+| --- | --- | --- |
+| `match_case` | 是否**忽略**查找字符串的大小写，默认 `false` | `True` = 忽略大小写，`False` = 区分大小写（默认）。字段名与语义相反 |
+| `include_formulas` | 是否**仅搜索**单元格公式，默认 `false` | 决定公式单元格**按公式文本匹配还是按计算值匹配**：<br>`False`（默认）按计算值匹配，命中时出现在 `matched_formula_cells`<br>`True` 按公式文本匹配（`=CONCATENATE("hello")` 能被 `hello` 命中，`=H1` 不能） |
+
+> `range` 指定的范围不可大于实际数据区域，否则飞书报 `1310202`。
+> 例如工作表只有 200 行，范围却写到第 201 行就会出错。
 
 ### 替换单元格
 

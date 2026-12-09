@@ -15,6 +15,34 @@ from fastfeishu.helpers import match_row_num_by_range, match_col_letter_by_range
 from fastfeishu.utils.partition_grid import partition_grid
 
 
+def _parse_cell_ref(ref: str):
+    """解析单元格引用，如 ``A1`` → ``(列号 1, 行号 1)``。
+
+    解析失败返回 ``(None, None)``。列号 1-based，行号 1-based。
+    """
+    ref = ref.strip().upper()
+    if not ref:
+        return None, None
+    col_letters = ""
+    row_digits = ""
+    for ch in ref:
+        if ch.isalpha():
+            if row_digits:
+                return None, None
+            col_letters += ch
+        elif ch.isdigit():
+            row_digits += ch
+        else:
+            return None, None
+    if not col_letters or not row_digits:
+        return None, None
+    try:
+        col = excel_col_to_num(col_letters)
+    except Exception:
+        return None, None
+    return col, int(row_digits)
+
+
 class FeiShuSheetOperations:
     """对 FeiShuRequest 类方法做读写入口的前后处理，并返回适合处理的返回值"""
 
@@ -284,6 +312,28 @@ class FeiShuSheetOperations:
         if major_dimension.upper() == "COLUMNS":
             self._alter_header = True
 
+    def _check_merge_range_limits(self, sheet_range: str) -> None:
+        """校验合并 / 拆分的范围不超过飞书限制（单次 5000 行、100 列）。
+
+        范围形如 ``A1:B2``（可带 ``sheetId!`` 前缀）。无法解析时跳过校验，
+        交由飞书返回错误。
+        """
+        rng = sheet_range.split("!")[-1] if "!" in sheet_range else sheet_range
+        if ":" not in rng:
+            return
+        start, end = rng.split(":", 1)
+        start_col, start_row = _parse_cell_ref(start)
+        end_col, end_row = _parse_cell_ref(end)
+        if None in (start_col, start_row, end_col, end_row):
+            return
+        rows = end_row - start_row + 1
+        cols = end_col - start_col + 1
+        if rows > 5000 or cols > 100:
+            raise FeiShuException(
+                f"合并 / 拆分的范围过大：本次涉及 {rows} 行 × {cols} 列，"
+                f"飞书限制为单次最多 5000 行、100 列。请缩小范围后重试。"
+            )
+
     def merge_cells(
         self,
         sheet_range: str,
@@ -298,8 +348,12 @@ class FeiShuSheetOperations:
             - ``MERGE_ALL``：全部合并成一个单元格（默认）
             - ``MERGE_ROWS``：按行合并，每行合并成一个单元格
             - ``MERGE_COLUMNS``：按列合并，每列合并成一个单元格
+
+        .. note::
+            单次操作范围不可超过 **5000 行、100 列**，超限时本地直接报错。
         """
         self._deny_if_readonly()
+        self._check_merge_range_limits(sheet_range)
         self._request.merge_cells(sheet_range, merge_type)
 
     def unmerge_cells(self, sheet_range: str) -> None:
@@ -309,8 +363,12 @@ class FeiShuSheetOperations:
         取消指定范围内的合并单元格。
 
         :param sheet_range: 拆分范围，示例 ``'A1:B2'``
+
+        .. note::
+            单次操作范围不可超过 **5000 行、100 列**，超限时本地直接报错。
         """
         self._deny_if_readonly()
+        self._check_merge_range_limits(sheet_range)
         self._request.unmerge_cells(sheet_range)
 
     def _build_find_condition(self, condition: Union[FindCondition, Dict[str, Any]]) -> Dict[str, Any]:
@@ -331,7 +389,7 @@ class FeiShuSheetOperations:
                 built["range"] = f"{prefix}!{cells.upper()}"
             else:
                 built["range"] = f"{self.sheet_id}!{rng.upper()}"
-            built.setdefault("match_case", True)
+            built.setdefault("match_case", False)
             built.setdefault("match_entire_cell", False)
             built.setdefault("search_by_regex", False)
             built.setdefault("include_formulas", False)
