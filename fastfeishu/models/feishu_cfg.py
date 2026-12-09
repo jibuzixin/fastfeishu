@@ -74,6 +74,11 @@ class WorkBookSettings(BaseSettings):
     target: str
     create: LinkAttribute
 
+class ImSettings(BaseSettings):
+    """即时消息（IM）相关接口"""
+    target: str
+    sendMessage: LinkAttribute
+
 class ExportSettings(BaseSettings):
     """导出云文档"""
     target: str
@@ -90,6 +95,11 @@ class LinksSettings(BaseSettings):
     sheets: SheetsSettings
     workBook: WorkBookSettings
     export: ExportSettings
+    # IM 段带默认值：用户自定义配置文件若早于该功能存在，缺键时回落到内置 URL
+    im: ImSettings = ImSettings(
+        target="im",
+        sendMessage=LinkAttribute(url="im/v1/messages"),
+    )
 
 # --------------------------- 根 --------------------------------
 class FeishuSettings(BaseSettings):

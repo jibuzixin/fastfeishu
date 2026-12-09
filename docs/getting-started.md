@@ -53,6 +53,15 @@ FS_APP_ID=''           # 飞书应用ID
 FS_APP_SECRET=''       # 飞书应用密钥
 ```
 
+也可以不配环境变量，直接在构造时指定（优先级高于环境变量）：
+
+```python
+from fastfeishu.core import FeiShuSheet, FeiShuMessage
+
+s = FeiShuSheet('飞书链接', app_id='cli_xxx', app_secret='xxx')
+msg = FeiShuMessage(app_id='cli_xxx', app_secret='xxx')
+```
+
 ## 目录结构
 
 ```

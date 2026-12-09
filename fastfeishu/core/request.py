@@ -37,24 +37,40 @@ class FeiShuRequest:
     link_workBook = feishu_property.links.workBook
     link_export = feishu_property.links.export
 
-    def __init__(self, link: str):
+    def __init__(self, link: str, app_id: str = None, app_secret: str = None):
         # 多线程并发命中 token 失效时，用锁 + 代际计数器去重，只刷新一次
         self._tat_lock = threading.Lock()
         self._tat_epoch = 0
         self.tat = None
+        # 未显式指定时回落到环境变量 FS_APP_ID / FS_APP_SECRET
+        self._app_id = app_id
+        self._app_secret = app_secret
         self.refresh_tenant_token()
         self.set_link(link)
 
     def get_tenant_token(self):
-        """获取tenant_access_token"""
-        if os.getenv("FS_APP_ID") is None or os.getenv("FS_APP_SECRET") is None:
-            raise ValueError(f"请设置飞书必要的环境变量：FS_APP_ID 和 FS_APP_SECRET ，如果已设置请检查是否有值")
+        """获取 tenant_access_token。
+
+        凭证优先使用构造时传入的 ``app_id`` / ``app_secret``，
+        未传则读取环境变量 ``FS_APP_ID`` / ``FS_APP_SECRET``。
+        """
+        app_id = self._app_id if isinstance(self._app_id, str) and self._app_id else os.getenv("FS_APP_ID")
+        app_secret = (
+            self._app_secret
+            if isinstance(self._app_secret, str) and self._app_secret
+            else os.getenv("FS_APP_SECRET")
+        )
+        if app_id is None or app_secret is None:
+            raise ValueError(
+                f"请设置飞书必要的环境变量：FS_APP_ID 和 FS_APP_SECRET ，如果已设置请检查是否有值"
+                f"（也可以在构造时直接传入 app_id / app_secret 参数）"
+            )
         url = os.path.join(
             self.base_url, self.link_auth.tenantToken.format().human_repr()
         )
         post_data = {
-            "app_id": os.getenv("FS_APP_ID"),
-            "app_secret": os.getenv("FS_APP_SECRET"),
+            "app_id": app_id,
+            "app_secret": app_secret,
         }
         try:
             r = requests.post(url, data=post_data)

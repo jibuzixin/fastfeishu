@@ -46,11 +46,18 @@ def _parse_cell_ref(ref: str):
 class FeiShuSheetOperations:
     """对 FeiShuRequest 类方法做读写入口的前后处理，并返回适合处理的返回值"""
 
-    def __init__(self, link: str, readonly: bool = False):
+    def __init__(self, link: str, readonly: bool = False, app_id: str = None, app_secret: str = None):
+        """初始化表格操作对象。
+
+        :param link: 飞书表格链接
+        :param readonly: 是否只读模式，True 时禁止一切写操作
+        :param app_id: 应用 ID，不传则读取环境变量 ``FS_APP_ID``
+        :param app_secret: 应用密钥，不传则读取环境变量 ``FS_APP_SECRET``
+        """
         self._alter_header = True
         self._header = None
         self._readonly = readonly
-        self._request = FeiShuRequest(link)
+        self._request = FeiShuRequest(link, app_id=app_id, app_secret=app_secret)
 
     @property
     def header(self) -> List[str]:

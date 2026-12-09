@@ -30,6 +30,7 @@ README 只做项目门面（logo、特性表、30 秒快速开始、文档索引
 | `docs/cell-types.md` | 单元格类型与富文本 |
 | `docs/batch-utils.md` | `FeiShuUtil`、批量下载、抽样 |
 | `docs/sheet-management.md` | Sheet 创建 / 复制 / 属性 |
+| `docs/message.md` | 消息发送：文本 / 富文本 / 卡片 |
 | `docs/api-reference.md` | 全量方法速查 + 异常与 token 刷新 |
 | `docs/ARCHITECTURE.md` | 面向人的架构说明（与本文件互为补充） |
 | `docs/CONTRIBUTING.md` | 开发流程、提交规范、CI/Pages 流水线 |
@@ -389,6 +390,7 @@ result = sample_from_array(labels, label_config={}, max_samples=2)
 - `fastfeishu/core/operations.py` - `FeiShuSheetOperations` with validation, caching, range parsing
 - `fastfeishu/core/request.py` - `FeiShuRequest` for HTTP communication and token management
 - `fastfeishu/core/sheet.py` - `FeiShuSheet` high-level user-facing API
+- `fastfeishu/core/message.py` - `FeiShuMessage` 消息发送（独立于表格能力）
 
 **Models:**
 - `fastfeishu/models/sheet_properties.py` - `SheetProperties` and `Protect` with Builder pattern
