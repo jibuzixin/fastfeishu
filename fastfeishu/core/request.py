@@ -7,7 +7,7 @@ from fastfeishu.models import SheetProperties
 from requests import Response
 
 from fastfeishu.configs.settings import get_feishu_property
-from fastfeishu.models.type import Formula, FeiShuCellType
+from fastfeishu.models.type import Formula, FeiShuCellType, CellTypeConverter
 from fastfeishu.helpers import base64_image, extract_filename_from_response
 from fastfeishu.exceptions.exception import FeiShuException, FeiShuRequestException
 from fastfeishu.models.feishu_var import FeishuVariable
@@ -357,6 +357,7 @@ class FeiShuRequest:
 
         在电子表格工作表的指定范围的起始位置上方增加若干行，并在该范围中填充数据。
         """
+        data_list = self._preprocess_data_grid(data_list)
 
         url = self._build_url(
             self.link_sheets.insert.format(SHEET_TOKEN=self.sheet_token).human_repr(),
@@ -375,6 +376,7 @@ class FeiShuRequest:
 
         处理逻辑:
         - FeiShuCellType: 调用 to_json() 方法
+        - list/tuple: 转换为富文本分段数组（一个单元格里放多个链接/文本混排）
         - NaN: 转换为 None
         - 公式（以 = 开头的字符串）: 封装为 Formula 对象
         - datetime/Decimal/bool: 转换为字符串
@@ -390,25 +392,31 @@ class FeiShuRequest:
                 return str(o)
             raise TypeError(f"对象类型：[ {type(o).__name__} ] 不是一个可 JSON 序列化的，写入失败")
 
-        for r, row in enumerate(data_list):
-            for c, item in enumerate(row):
+        processed: List[List[Any]] = []
+        for row in data_list:
+            new_row: List[Any] = []
+            for item in row:
                 if isinstance(item, FeiShuCellType):
-                    data_list[r][c] = item.to_json()
+                    new_row.append(item.to_json())
+                elif isinstance(item, (list, tuple)):
+                    # 一个单元格里放多个内容 → 飞书富文本分段数组
+                    new_row.append(CellTypeConverter.to_segments(list(item)))
                 elif isinstance(item, bool):
-                    data_list[r][c] = "True" if item else "False"
+                    new_row.append("True" if item else "False")
                 elif isinstance(item, float) and math.isnan(item):
-                    data_list[r][c] = None
+                    new_row.append(None)
                 elif item is None or isinstance(item, (int, float)):
-                    continue
+                    new_row.append(item)
                 elif isinstance(item, str):  # 公式
                     if item.startswith("="):
-                        data_list[r][c] = Formula(item).to_json()
+                        new_row.append(Formula(item).to_json())
                     else:
-                        continue
+                        new_row.append(item)
                 else:
-                    data_list[r][c] = json.dumps(item, default=_default, ensure_ascii=False, indent=4)
+                    new_row.append(json.dumps(item, default=_default, ensure_ascii=False, indent=4))
+            processed.append(new_row)
 
-        return data_list
+        return processed
 
     def write(self, sheet_range: str, data_list: List[List[Any]]) -> requests.Response:
         """
@@ -483,6 +491,7 @@ class FeiShuRequest:
 
             - INSERT_ROWS ：插入足够数量的行后再进行数据追加
         """
+        data_list = self._preprocess_data_grid(data_list)
 
         url = self._build_url(
             self.link_sheets.append.format(SHEET_TOKEN=self.sheet_token)

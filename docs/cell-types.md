@@ -3,7 +3,6 @@
 支持写入特殊单元格类型，让单元格内容更丰富：
 
 ## 1. 基础类型
-
 ```python
 from fastfeishu.core import FeiShuSheet
 from fastfeishu.models.type import TextLink, Email, Formula, PlainText, Number, DateValue
@@ -35,7 +34,113 @@ if __name__ == '__main__':
     s.write('i1', [[DateValue.from_string("2024-03-15")]])
 ```
 
-## 2. 富文本类型
+## 2. 一个单元格里放多个内容
+
+当单元格的**值是一个 list** 时，飞书会把它渲染成「多内容单元格」：多个链接并排显示，
+或者链接与普通文本混排在同一格里。
+
+```python
+from fastfeishu.core import FeiShuSheet
+from fastfeishu.models.type import TextLink, PlainText
+
+if __name__ == '__main__':
+    s = FeiShuSheet('飞书链接')
+
+    # 一个单元格里放两个链接（注意是三层）
+    s.write('A1:A1', [[
+        [
+            TextLink('https://example.com/a', '链接A'),
+            TextLink('https://example.com/b', '链接B'),
+        ],
+    ]])
+
+    # 链接与文本混排
+    s.write('A2:A2', [[
+        [
+            PlainText('详情：'),
+            TextLink('https://example.com/a', '链接A'),
+            PlainText('，备用：'),
+            TextLink('https://example.com/b', '链接B'),
+        ],
+    ]])
+
+    # 普通字符串同样按多内容渲染
+    s.write('A3:A3', [[['共 ', '3', ' 个']]])
+```
+
+> **注意 range 写法**：飞书要求 range 是完整形式，写 `'A1'` 会报 `90202 range in request is wrong`，
+> 单个单元格请写 `'A1:A1'`。
+
+> **注意嵌套层级**：`write` 接受二维数组，**第二层是列**。
+> 「一个单元格里放多个内容」意味着**第三层**才是这一格里的多个内容：
+>
+> - `[[内容1, 内容2]]` → 一行两列，内容1 和内容2 各占一格（不是多内容单元格）
+> - `[[[内容1, 内容2]]]` → 一行一列，这一格里有内容1 和 内容2 两个分段
+>
+> 如果你只有一个 list 变量，最省事的写法就是 `[[urls]]`（`urls` 本身是 list，自动构成三层）。
+
+### 转换规则
+
+| 列表元素 | 转换结果 |
+| --- | --- |
+| 单元格类型对象（`TextLink` 等） | 调用其 `to_segment()`，如 `TextLink` → `{"type": "url", "link": ..., "text": ...}` |
+| `str` | 文本分段 `{"type": "text", "text": 文本}` |
+| `dict` | 视为已是分段结构，原样透传 |
+| 数字 / 布尔 | 转成文本分段（飞书分段数组里不接受裸数字） |
+| `None` | 跳过 |
+
+### 限制
+
+`Formula`（公式）、`MultipleValue`（下拉列表）放进列表会直接报本地 `ValueError`，
+请把它们单独写在一个单元格里：
+
+- `Formula`（公式）、`MultipleValue`（下拉列表）
+
+其余类型（文本、链接、邮箱、@人）都可以放进多内容列表：
+
+```python
+from fastfeishu.models.type import MentionUser, PlainText, TextLink
+
+mixed = [
+    PlainText('负责人：'),
+    MentionUser(user_info='ou_xxxxxxxx', text_type='openId'),   # 必须是真实存在的 id
+    TextLink('https://example.com/detail', '详情'),
+]
+s.write('A4:A4', [[mixed]])
+```
+
+> @人 / @文档需要填**真实存在**的 id（openId / unionId / 邮箱 / fileToken），
+> 用假 id 会报 `invalid email`、`id not found`、`fileToken not found`。
+
+### 带样式的链接与邮箱
+
+`StyledLink` / `StyledEmail` 也可以放进多内容列表，但它们的分段文本拼接结果必须与 `text` 一致
+（飞书硬性要求）。库会在**构造时**就校验，避免把无效请求发给飞书：
+
+```python
+from fastfeishu.models.type import StyledLink, StyledEmail, SegmentStyle, TextSegment
+
+# 正确：text 缺省时由分段拼接推导
+StyledLink(
+    link='https://example.com',
+    segments=[
+        TextSegment('访问', SegmentStyle(bold=True).to_json()),
+        TextSegment('页面', SegmentStyle(italic=True).to_json()),
+    ],
+)
+
+# 错误：text 与分段拼接不一致，构造时即报错
+StyledLink(link='https://example.com', text='完全不同的文本',
+          segments=[TextSegment('访问'), TextSegment('页面')])
+
+# 邮箱：分段拼接必须等于邮箱地址
+StyledEmail(email='test@example.com',
+            segments=[TextSegment('test'), TextSegment('@example.com')])
+```
+
+更多写法见 [带样式的链接和邮箱](#6-带样式的链接和邮箱)。
+
+## 3. 富文本类型
 
 ```python
 from fastfeishu.core import FeiShuSheet
@@ -131,7 +236,7 @@ warn = StyleDirector.warning_builder().bold(False).build()
 
 > 忘记 `build()` 会拿到未构建的 Builder 而非 `RichText`，写入前请确认已调用。
 
-## 3. @人和@文档
+## 4. @人和@文档
 
 ```python
 from fastfeishu.core import FeiShuSheet
@@ -154,7 +259,12 @@ if __name__ == '__main__':
     )]])
 ```
 
-## 4. 下拉列表
+> id 必须是**真实存在**的（邮箱 / openId / unionId / fileToken），
+> 假 id 会报 `invalid email`、`id not found`、`fileToken not found`。
+>
+> @人 也可以和其他内容放进同一个单元格，详见[一个单元格里放多个内容](#2-一个单元格里放多个内容)。
+
+## 5. 下拉列表
 
 ```python
 from fastfeishu.core import FeiShuSheet
@@ -170,7 +280,11 @@ if __name__ == '__main__':
     s.write('b1', [[MultipleValue([True, False, '待定'])]])
 ```
 
-## 5. 带样式的链接和邮箱
+## 6. 带样式的链接和邮箱
+
+> 分段文本拼接结果必须与 `text` 一致，这是飞书的硬性要求。
+> `StyledLink` 的 `text` 缺省时由分段拼接推导；`StyledEmail` 的分段拼接必须等于邮箱地址。
+> 不一致时库会在构造时抛 `ValueError`，不会把无效请求发给飞书。
 
 ```python
 from fastfeishu.core import FeiShuSheet
@@ -179,27 +293,26 @@ from fastfeishu.models.type import StyledLink, StyledEmail, SegmentStyle, TextSe
 if __name__ == '__main__':
     s = FeiShuSheet('飞书链接')
 
-    # 带分段样式的链接
+    # 带分段样式的链接（text 缺省，由分段拼接推导为 "访问页面"）
     s.write('a1', [[StyledLink(
         link='https://example.com',
-        text='点击访问',
         segments=[
             TextSegment("访问", SegmentStyle(bold=True, foreColor="#ff0000").to_json()),
             TextSegment("页面", SegmentStyle(italic=True).to_json())
         ]
     )]])
 
-    # 带样式的邮箱
+    # 带样式的邮箱（分段拼接为完整邮箱地址）
     s.write('b1', [[StyledEmail(
         email='test@example.com',
         segments=[
-            TextSegment("联系", SegmentStyle(bold=True).to_json()),
-            TextSegment("我们", SegmentStyle(italic=True).to_json())
+            TextSegment("test", SegmentStyle(bold=True).to_json()),
+            TextSegment("@example.com", SegmentStyle(italic=True).to_json())
         ]
     )]])
 ```
 
-## 6. 自动类型转换
+## 7. 自动类型转换
 
 ```python
 from fastfeishu.core import FeiShuSheet
