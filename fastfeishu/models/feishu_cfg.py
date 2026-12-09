@@ -54,6 +54,20 @@ class SheetsSettings(BaseSettings):
     writeImage: LinkAttribute
     style: LinkAttribute
     styleBatchUpdate: LinkAttribute
+    # 以下四个端点带默认值：用户自定义配置文件（~/.feishu/config.yaml 或 FEISHU_CONFIG）
+    # 若早于这些端点存在，缺键时回落到内置 URL，不至于让整个配置加载失败
+    mergeCells: LinkAttribute = LinkAttribute(
+        url="sheets/v2/spreadsheets/{SHEET_TOKEN}/merge_cells"
+    )
+    unmergeCells: LinkAttribute = LinkAttribute(
+        url="sheets/v2/spreadsheets/{SHEET_TOKEN}/unmerge_cells"
+    )
+    find: LinkAttribute = LinkAttribute(
+        url="sheets/v3/spreadsheets/{SHEET_TOKEN}/sheets/{SHEET_ID}/find"
+    )
+    replace: LinkAttribute = LinkAttribute(
+        url="sheets/v3/spreadsheets/{SHEET_TOKEN}/sheets/{SHEET_ID}/replace"
+    )
 
 class WorkBookSettings(BaseSettings):
     """控制工作簿"""

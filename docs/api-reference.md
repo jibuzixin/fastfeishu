@@ -39,6 +39,12 @@
 - `insert_series(start_index, end_index, major_dimension, inherit_style)` - 插入行列
 - `append_series(add_count, major_dimension)` - 在末尾追加行列
 
+**单元格操作**:
+- `merge_cells(sheet_range, merge_type='MERGE_ALL')` - 合并单元格（MERGE_ALL / MERGE_ROWS / MERGE_COLUMNS）
+- `unmerge_cells(sheet_range)` - 拆分单元格
+- `find(find, condition)` - 查找单元格，返回 `matched_cells` / `matched_formula_cells` / `rows_count`
+- `replace(find, replacement, condition)` - 替换单元格，返回结构同 `find`
+
 **高级方法**:
 - `get_index_by_col_name(col_name)` - 根据列名获取索引
 - `get_letter_by_col_name(col_name)` - 根据列名获取字母
