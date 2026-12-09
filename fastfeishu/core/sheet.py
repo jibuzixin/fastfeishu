@@ -9,8 +9,15 @@ from fastfeishu.models.type import FeiShuCellType, FeiShuCellImage, FeiShuSheetI
 class FeiShuSheet(FeiShuSheetOperations, FeiShuInterface):
     """更直观的操作接口，并做了一些优化"""
 
-    def __init__(self, link: str, readonly: bool = False):
-        super().__init__(link, readonly)
+    def __init__(self, link: str, readonly: bool = False, app_id: str = None, app_secret: str = None):
+        """初始化表格对象。
+
+        :param link: 飞书表格链接
+        :param readonly: 是否只读模式，True 时禁止一切写操作
+        :param app_id: 应用 ID，不传则读取环境变量 ``FS_APP_ID``
+        :param app_secret: 应用密钥，不传则读取环境变量 ``FS_APP_SECRET``
+        """
+        super().__init__(link, readonly, app_id, app_secret)
 
     def get_index_by_col_name(self, col_name: str) -> int:
         """

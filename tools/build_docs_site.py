@@ -52,6 +52,7 @@ NAV = [
         ("单元格类型", "docs/cell-types.md"),
         ("批量处理工具", "docs/batch-utils.md"),
         ("Sheet 管理", "docs/sheet-management.md"),
+        ("消息发送", "docs/message.md"),
         ("API 参考与异常", "docs/api-reference.md"),
         ("文档导出", "docs/EXPORT_GUIDE.md"),
     ]),

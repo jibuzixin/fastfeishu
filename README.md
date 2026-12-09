@@ -28,7 +28,7 @@
 | 🔗 单元格操作 | 合并 / 拆分单元格、范围内查找与替换 |
 | 🖼️ 图片处理 | 按路径 / 字节 / 流 / Base64 写入，四种方式下载 |
 | 🧰 批处理工具 | 跨 Sheet 搬运、类型保持的占位符替换、异步批量下载、随机抽样 |
-| 🔐 稳定鉴权 | `tenant_access_token` 缓存 + 并发安全自动刷新重试 |
+| 🔐 稳定鉴权 | `tenant_access_token` 缓存 + 并发安全自动刷新重试，凭证可按实例指定 |
 | 🪶 依赖轻量 | 核心依赖约 4MB，Pillow / aiohttp 按需安装 |
 
 ## 🚀 30 秒快速开始
@@ -80,6 +80,7 @@ FS_APP_SECRET='xxxxxxxx'
 | [单元格类型](docs/cell-types.md) | 富文本、链接、邮箱、公式、`@人`、日期、下拉 |
 | [批量处理工具](docs/batch-utils.md) | `FeiShuUtil`、批量下载图片、随机抽样 |
 | [Sheet 管理](docs/sheet-management.md) | 创建 / 复制 Sheet、属性与状态查询 |
+| [消息发送](docs/message.md) | 机器人发消息：文本 / 富文本 / 卡片 |
 | [API 参考与异常处理](docs/api-reference.md) | 全量方法速查、错误码与自定义刷新 |
 | [文档导出](docs/EXPORT_GUIDE.md) | 异步导出任务与文件下载 |
 

@@ -1,5 +1,18 @@
 # API 参考与异常处理
 
+## 构造参数
+
+`FeiShuSheet(link, readonly=False, app_id=None, app_secret=None)`：
+
+| 参数 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `link` | str | 必填 | 飞书表格链接 |
+| `readonly` | bool | `False` | 只读模式，为 True 时禁止一切写操作 |
+| `app_id` | str | `None` | 应用 ID，不传则读环境变量 `FS_APP_ID` |
+| `app_secret` | str | `None` | 应用密钥，不传则读环境变量 `FS_APP_SECRET` |
+
+`FeiShuMessage(app_id=None, app_secret=None)`：消息发送器，凭证规则同上，详见[消息发送](message.md)。
+
 ## FeiShuSheet 主要方法
 
 **读取方法**:
@@ -66,6 +79,12 @@
 
 **鉴权**（通过 `s.raw_request` 访问）:
 - `refresh_tenant_token()` - 手动重新获取 tenant_access_token（日常无需调用，token 失效会自动刷新重试）
+
+**消息发送**（`from fastfeishu.core import FeiShuMessage`）:
+- `FeiShuMessage(app_id=None, app_secret=None)` - 消息发送器
+- `send(receive_id, msg_type, content, receive_id_type='open_id', uuid=None)` - 通用发送
+- `send_text(receive_id, text, receive_id_type='open_id', uuid=None)` - 发送纯文本
+- `send_post(receive_id, title, lines, receive_id_type='open_id', uuid=None)` - 发送富文本
 
 **属性**:
 - `header` - 表头列表

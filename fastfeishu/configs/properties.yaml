@@ -47,6 +47,10 @@ feishu:
         url: sheets/v3/spreadsheets/{SHEET_TOKEN}/sheets/{SHEET_ID}/find
       replace:
         url: sheets/v3/spreadsheets/{SHEET_TOKEN}/sheets/{SHEET_ID}/replace
+    im:
+      target: im
+      sendMessage:
+        url: im/v1/messages
     workBook:
       target: work
       create:
