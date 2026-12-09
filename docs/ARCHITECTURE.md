@@ -42,6 +42,7 @@ fastfeishu/utils/               高级工具（FeiShuUtil / common / export_util
 | `models/sheet_properties.py` | `SheetProperties`、`Protect`（Builder 模式） |
 | `models/feishu_var.py` | `FeishuVariable` 描述符：属性类型校验与只读保护 |
 | `models/export_task.py` | 导出任务请求/结果数据模型 |
+| `models/find_condition.py` | `FindCondition`：查找 / 替换单元格的条件模型 |
 | `utils/feishu_util.py` | `FeiShuUtil`：跨 Sheet 批量搬运、`replace_placeholder` 类型保持替换 |
 | `utils/partition_grid.py` | 稀疏网格智能分区（`horizontal` / `vertical` / `auto`） |
 | `utils/common.py` | `batch_download_images` / `sync_batch_download_images` / `sample_from_array` |
@@ -69,7 +70,9 @@ fastfeishu/utils/               高级工具（FeiShuUtil / common / export_util
 ## 相关文档
 
 - [快速上手](getting-started.md)
-- [基础操作](basic-operations.md)
+- [基础操作总览](basic-operations.md)
+- [读取数据](reading.md) · [写入数据](writing.md) · [删除数据](deleting.md)
+- [合并 / 查找 / 替换](cell-operations.md) · [样式设置](styling.md)
 - [单元格类型](cell-types.md)
 - [API 参考与异常处理](api-reference.md)
 - [开发者贡献指南](CONTRIBUTING.md)

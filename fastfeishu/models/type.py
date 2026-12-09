@@ -23,9 +23,18 @@ FastFeishu 类型系统 - 建造者模式实现
 """
 from abc import ABC
 from dataclasses import dataclass, field, asdict
-from typing import List, Optional, Union, Literal, Any
-from datetime import datetime, date
+from typing import List, Optional, Union, Literal, Any, Dict
+from datetime import datetime, date, timedelta
 import re
+
+
+def _segments_text(texts: List[Dict[str, Any]]) -> str:
+    """把分段数组拼接成完整文本。
+
+    飞书要求 url 分段的 ``text`` 必须等于 ``texts`` 各段文本的拼接结果，
+    否则接口报 ``url and text not match``。
+    """
+    return ''.join(str(t.get('text', '')) for t in texts)
 
 
 # ============================================================================
@@ -37,6 +46,27 @@ class FeiShuCellType(ABC):
     def to_json(self):
         """转换为JSON格式，子类需要实现"""
         raise NotImplementedError("子类必须实现 to_json 方法")
+
+    def to_segment(self) -> Dict[str, Any]:
+        """转换为飞书**富文本单元格**中的一个分段（segment）。
+
+        仅用于「同一个单元格内混排多个内容」的场景（单元格值是 list 时）。
+        整体写入单个单元格请使用 :meth:`to_json`。
+
+        默认实现：``to_json()`` 返回 dict 时直接使用；返回标量时按纯文本分段处理。
+        """
+        data = self.to_json()
+        if isinstance(data, dict):
+            if 'type' not in data:
+                raise ValueError(f"类型 [{type(self).__name__}] 转换后的分段缺少 type 字段")
+            return data
+        if isinstance(data, str):
+            return {"type": "text", "text": data}
+        if isinstance(data, bool):
+            return {"type": "text", "text": "True" if data else "False"}
+        if isinstance(data, (int, float)):
+            return {"type": "text", "text": str(data)}
+        raise ValueError(f"类型 [{type(self).__name__}] 无法转换为富文本分段")
 
 
 # ============================================================================
@@ -375,6 +405,10 @@ class NotTextLink(FeiShuCellType):
     def to_json(self):
         return self.link
 
+    def to_segment(self):
+        """富文本分段：飞书要求 url 分段必须带 text 字段，这里用链接本身作为文本"""
+        return {'type': 'url', 'link': self.link, 'text': self.link}
+
 
 @dataclass
 class TextLink(FeiShuCellType):
@@ -440,17 +474,34 @@ class StyledLink(FeiShuCellType):
     text: Optional[str] = None
     segments: Optional[List[TextSegment]] = None
 
+    def __post_init__(self):
+        if self.segments:
+            joined = _segments_text([seg.to_json() for seg in self.segments])
+            if self.text is not None and self.text != joined:
+                raise ValueError(
+                    f"链接的 text 与分段拼接结果不一致：text={self.text!r}，"
+                    f"分段拼接={joined!r}。飞书要求两者完全相同，请调整分段内容或去掉 text"
+                )
+
     def to_json(self):
         result = {
             'type': 'url',
             'link': self.link
         }
-        if self.text:
-            result['text'] = self.text
         if self.segments:
-            result['texts'] = [seg.to_json() for seg in self.segments]
+            texts = [seg.to_json() for seg in self.segments]
+            result['texts'] = texts
+            result['text'] = _segments_text(texts)
+        elif self.text:
+            result['text'] = self.text
+        else:
+            # 飞书要求 url 分段必须带 text 字段，缺省用链接本身
+            result['text'] = self.link
         return result
 
+    def to_segment(self):
+        """富文本数组里的 url 分段：``text`` 必须与 ``texts`` 拼接结果一致"""
+        return self.to_json()
 
 # ============================================================================
 # 邮箱相关
@@ -469,6 +520,10 @@ class Email(FeiShuCellType):
     def to_json(self):
         return self.text
 
+    def to_segment(self):
+        """邮箱在富文本数组里要用 url 分段承载（``text`` 为邮箱地址）"""
+        return {'type': 'url', 'text': self.text}
+
 
 @dataclass
 class StyledEmail(FeiShuCellType):
@@ -486,6 +541,13 @@ class StyledEmail(FeiShuCellType):
     def __post_init__(self):
         if self.validate and not Email.EMAIL_PATTERN.match(self.email):
             raise ValueError(f"无效的邮箱地址: {self.email}")
+        if self.segments:
+            joined = _segments_text([seg.to_json() for seg in self.segments])
+            if joined != self.email:
+                raise ValueError(
+                    f"邮箱的分段拼接结果 [{joined}] 与邮箱地址 [{self.email}] 不一致，"
+                    f"飞书要求分段文本拼接后等于邮箱地址，请调整分段内容"
+                )
 
     def to_json(self):
         result = {
@@ -496,6 +558,9 @@ class StyledEmail(FeiShuCellType):
             result['texts'] = [seg.to_json() for seg in self.segments]
         return result
 
+    def to_segment(self):
+        """邮箱在富文本数组里要用 url 分段承载（``text`` 为邮箱地址）"""
+        return self.to_json()
 
 # ============================================================================
 # @人和@文档
@@ -560,6 +625,12 @@ class Formula(FeiShuCellType):
             'text': self.formula
         }
 
+    def to_segment(self):
+        raise ValueError(
+            "公式类型不能放在同一个单元格的多内容列表里，飞书只接受文本/链接分段。"
+            "请把公式单独写在一个单元格中"
+        )
+
 
 @dataclass
 class MultipleValue(FeiShuCellType):
@@ -577,6 +648,12 @@ class MultipleValue(FeiShuCellType):
             "type": "multipleValue",
             "values": self.values
         }
+
+    def to_segment(self):
+        raise ValueError(
+            "下拉列表类型不能放在同一个单元格的多内容列表里，飞书只接受文本/链接分段。"
+            "请把下拉列表单独写在一个单元格中"
+        )
 
 
 # ============================================================================
@@ -793,6 +870,51 @@ class CellTypeConverter:
     注意: 数字、布尔、None 等非文本值会原样返回（不会包装成单元格类型），
     它们本身就是可 JSON 序列化的值。
     """
+
+    @staticmethod
+    def to_segments(items: List[Any]) -> List[Dict[str, Any]]:
+        """把一个列表转换成飞书「富文本分段数组」。
+
+        飞书允许在**同一个单元格**里放多个富文本分段（多个链接、链接与文本混排），
+        此时单元格的值必须是一个数组，数组每个元素是一个分段对象，例如::
+
+            [
+                {"type": "url", "link": "https://a.com", "text": "链接A"},
+                {"type": "url", "link": "https://b.com", "text": "链接B"},
+            ]
+
+        本方法把列表里的每一项转换为分段：
+
+        - :class:`FeiShuCellType` → 调用其 ``to_segment()``
+        - ``str`` → ``{"type": "text", "text": 文本}``
+        - ``dict`` → 视为已是分段结构，原样透传
+        - 数字/布尔 → 转成文本分段（飞书分段数组里不接受裸数字）
+        - ``None`` → 跳过
+
+        :param items: 列表内容
+        :return: 飞书分段数组
+        """
+        segments: List[Dict[str, Any]] = []
+        for item in items:
+            if item is None:
+                continue
+            if isinstance(item, FeiShuCellType):
+                segment = item.to_segment()
+            elif isinstance(item, dict):
+                segment = item
+            elif isinstance(item, str):
+                segment = {"type": "text", "text": item}
+            elif isinstance(item, bool):
+                segment = {"type": "text", "text": "True" if item else "False"}
+            elif isinstance(item, (int, float)):
+                segment = {"type": "text", "text": str(item)}
+            else:
+                raise ValueError(
+                    f"对象类型：[ {type(item).__name__} ] 不能作为富文本分段写入，"
+                    f"仅支持单元格类型对象、字符串、数字或分段字典"
+                )
+            segments.append(segment)
+        return segments
 
     @staticmethod
     def auto_convert(item: any, validate_email: bool = True) -> FeiShuCellType | Any | None:

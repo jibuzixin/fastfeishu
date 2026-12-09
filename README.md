@@ -25,6 +25,7 @@
 | ⚡ 批量与流式 | 批量范围读写、流式迭代整表、`iterrows(columns=...)` 按需取列 |
 | 🧩 智能分区 | 稀疏数据自动拆分为最少矩形区域，显著减少 API 调用 |
 | 🎨 单元格类型 | 富文本、链接、邮箱、公式、`@人`、`@文档`、下拉、日期、样式 |
+| 🔗 单元格操作 | 合并 / 拆分单元格、范围内查找与替换 |
 | 🖼️ 图片处理 | 按路径 / 字节 / 流 / Base64 写入，四种方式下载 |
 | 🧰 批处理工具 | 跨 Sheet 搬运、类型保持的占位符替换、异步批量下载、随机抽样 |
 | 🔐 稳定鉴权 | `tenant_access_token` 缓存 + 并发安全自动刷新重试 |
@@ -68,7 +69,14 @@ FS_APP_SECRET='xxxxxxxx'
 | 文档 | 内容 |
 | --- | --- |
 | [快速上手](docs/getting-started.md) | 安装、可选依赖、环境变量、目录结构 |
-| [基础操作](docs/basic-operations.md) | 读取、写入、删除、行列追加、样式设置 |
+| [基础操作总览](docs/basic-operations.md) | 各场景文档索引 |
+| [读取数据](docs/reading.md) | 单元格 / 范围 / 行 / 列读取、流式遍历、读取图片 |
+| [写入数据](docs/writing.md) | 范围 / 批量 / 按列名 / 悬挂表头写入、写入图片 |
+| [删除数据](docs/deleting.md) | 删除行列、插入列 |
+| [行列追加](docs/rows-and-columns.md) | 在末尾追加行 / 列 |
+| [合并 / 查找 / 替换](docs/cell-operations.md) | 单元格合并拆分、范围内查找与替换 |
+| [样式设置](docs/styling.md) | 单个 / 批量设置单元格样式，含完整样式参数表 |
+| [高级操作](docs/advanced.md) | 占位符替换、Sheet 属性配置 |
 | [单元格类型](docs/cell-types.md) | 富文本、链接、邮箱、公式、`@人`、日期、下拉 |
 | [批量处理工具](docs/batch-utils.md) | `FeiShuUtil`、批量下载图片、随机抽样 |
 | [Sheet 管理](docs/sheet-management.md) | 创建 / 复制 Sheet、属性与状态查询 |

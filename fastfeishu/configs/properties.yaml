@@ -39,6 +39,14 @@ feishu:
         url: sheets/v2/spreadsheets/{SHEET_TOKEN}/style
       styleBatchUpdate:
         url: sheets/v2/spreadsheets/{SHEET_TOKEN}/styles_batch_update
+      mergeCells:
+        url: sheets/v2/spreadsheets/{SHEET_TOKEN}/merge_cells
+      unmergeCells:
+        url: sheets/v2/spreadsheets/{SHEET_TOKEN}/unmerge_cells
+      find:
+        url: sheets/v3/spreadsheets/{SHEET_TOKEN}/sheets/{SHEET_ID}/find
+      replace:
+        url: sheets/v3/spreadsheets/{SHEET_TOKEN}/sheets/{SHEET_ID}/replace
     workBook:
       target: work
       create:

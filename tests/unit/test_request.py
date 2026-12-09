@@ -489,3 +489,63 @@ class TestDoRequestTokenRetry:
         assert refresh_count["n"] == 1, (
             f"5 线程并发失效应只刷新 1 次，实际 {refresh_count['n']}"
         )
+
+
+@pytest.mark.unit
+class TestPreprocessDataGrid:
+    """_preprocess_data_grid 的单元测试"""
+
+    def _make_request(self):
+        return FeiShuRequest.__new__(FeiShuRequest)
+
+    def test_list_cell_becomes_segment_array(self):
+        """用户场景：单元格值是 list[TextLink] → 富文本分段数组"""
+        from fastfeishu.models.type import TextLink
+
+        req = self._make_request()
+        data = [[
+            TextLink("https://a.example.com", "链接A"),
+            TextLink("https://b.example.com", "链接B"),
+        ]]
+
+        result = req._preprocess_data_grid(data)
+
+        assert result == [[
+            {"type": "url", "link": "https://a.example.com", "text": "链接A"},
+            {"type": "url", "link": "https://b.example.com", "text": "链接B"},
+        ]]
+
+    def test_does_not_mutate_input(self):
+        """预处理不应修改调用方传入的数据"""
+        from fastfeishu.models.type import TextLink
+
+        req = self._make_request()
+        link = TextLink("https://a.example.com", "链接A")
+        data = [[link]]
+
+        req._preprocess_data_grid(data)
+
+        assert data[0][0] is link
+
+    def test_plain_list_of_strings(self):
+        """纯字符串列表 → 文本分段数组（三层：单元格值是 list）"""
+        req = self._make_request()
+
+        result = req._preprocess_data_grid([[["a", "b"]]])
+
+        assert result == [[
+            [{"type": "text", "text": "a"}, {"type": "text", "text": "b"}],
+        ]]
+
+    def test_scalars_still_supported(self):
+        """标量与既有行为保持一致"""
+        req = self._make_request()
+
+        result = req._preprocess_data_grid([[1, 2.5, None, True, "文本", "=A1"]])
+
+        assert result[0][0] == 1
+        assert result[0][1] == 2.5
+        assert result[0][2] is None
+        assert result[0][3] == "True"
+        assert result[0][4] == "文本"
+        assert result[0][5] == {"type": "formula", "text": "=A1"}

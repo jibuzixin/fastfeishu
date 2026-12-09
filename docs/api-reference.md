@@ -39,6 +39,12 @@
 - `insert_series(start_index, end_index, major_dimension, inherit_style)` - 插入行列
 - `append_series(add_count, major_dimension)` - 在末尾追加行列
 
+**单元格操作**:
+- `merge_cells(sheet_range, merge_type='MERGE_ALL')` - 合并单元格（MERGE_ALL / MERGE_ROWS / MERGE_COLUMNS，单次 ≤ 5000 行 × 100 列）
+- `unmerge_cells(sheet_range)` - 拆分单元格
+- `find(find, condition)` - 查找单元格，返回 `matched_cells` / `matched_formula_cells` / `rows_count`
+- `replace(find, replacement, condition)` - 替换单元格，返回结构同 `find`（单次 ≤ 5000 个单元格，20 次/分钟）
+
 **高级方法**:
 - `get_index_by_col_name(col_name)` - 根据列名获取索引
 - `get_letter_by_col_name(col_name)` - 根据列名获取字母
@@ -67,6 +73,29 @@
 - `sheet_token` - Sheet Token
 - `sheet_id` - Sheet ID
 - `raw_request` - 原始请求对象（FeiShuRequest）
+
+---
+
+## 写入值的转换规则
+
+`write` / `write_batch` / `append` / `insert` 四个写入接口共用同一套值转换逻辑，
+调用方传入的数据按下表转换后再发给飞书：
+
+| 传入值 | 转换结果 |
+| --- | --- |
+| 单元格类型对象（`TextLink`、`Formula` 等） | 转为该类型的 JSON 结构 |
+| `list` / `tuple` | 转为飞书**多内容单元格**（分段数组），详见[单元格类型](cell-types.md#2-一个单元格里放多个内容) |
+| `None` | 原样（`null`） |
+| 数字 / 布尔 | 原样；布尔会转成 `"True"` / `"False"` 字符串 |
+| `NaN` | `None` |
+| 以 `=` 开头的字符串 | 公式 |
+| `datetime` / `Decimal` | 字符串 |
+| 其他对象 | JSON 序列化字符串 |
+
+> **嵌套层级**：写入接口接受二维数组，**第二层是列**。
+> 要让「一个单元格里放多个内容」，需要写成 `[[[内容1, 内容2]]]`（第三层才是这一格里的多个内容）。
+> 写成 `[[内容1, 内容2]]` 会被理解成「一行两列」，每个内容各占一格。
+> 如果你只有一个 list 变量，最省事的写法就是 `[[urls]]`。
 
 ---
 

@@ -3,7 +3,7 @@ import requests
 
 from io import BytesIO
 from typing import Any, Dict, List, Literal, Union, Self, Tuple
-from fastfeishu.models import SheetProperties, CellStyle
+from fastfeishu.models import SheetProperties, CellStyle, FindCondition
 from fastfeishu.models.cell_style import StyleRangeData
 from fastfeishu.models.type import FeiShuCellImage, CellTypeConverter, FeiShuCellType
 from yarl import URL
@@ -13,6 +13,34 @@ from fastfeishu.core import FeiShuRequest
 from fastfeishu.exceptions.exception import FeiShuException, FeiShuStyleException
 from fastfeishu.helpers import match_row_num_by_range, match_col_letter_by_range, base64_image, num_to_excel_col, excel_col_to_num
 from fastfeishu.utils.partition_grid import partition_grid
+
+
+def _parse_cell_ref(ref: str):
+    """解析单元格引用，如 ``A1`` → ``(列号 1, 行号 1)``。
+
+    解析失败返回 ``(None, None)``。列号 1-based，行号 1-based。
+    """
+    ref = ref.strip().upper()
+    if not ref:
+        return None, None
+    col_letters = ""
+    row_digits = ""
+    for ch in ref:
+        if ch.isalpha():
+            if row_digits:
+                return None, None
+            col_letters += ch
+        elif ch.isdigit():
+            row_digits += ch
+        else:
+            return None, None
+    if not col_letters or not row_digits:
+        return None, None
+    try:
+        col = excel_col_to_num(col_letters)
+    except Exception:
+        return None, None
+    return col, int(row_digits)
 
 
 class FeiShuSheetOperations:
@@ -283,6 +311,151 @@ class FeiShuSheetOperations:
         self._request.insert_series(start_index, end_index, major_dimension, inherit_style)
         if major_dimension.upper() == "COLUMNS":
             self._alter_header = True
+
+    def _check_merge_range_limits(self, sheet_range: str) -> None:
+        """校验合并 / 拆分的范围不超过飞书限制（单次 5000 行、100 列）。
+
+        范围形如 ``A1:B2``（可带 ``sheetId!`` 前缀）。无法解析时跳过校验，
+        交由飞书返回错误。
+        """
+        rng = sheet_range.split("!")[-1] if "!" in sheet_range else sheet_range
+        if ":" not in rng:
+            return
+        start, end = rng.split(":", 1)
+        start_col, start_row = _parse_cell_ref(start)
+        end_col, end_row = _parse_cell_ref(end)
+        if None in (start_col, start_row, end_col, end_row):
+            return
+        rows = end_row - start_row + 1
+        cols = end_col - start_col + 1
+        if rows > 5000 or cols > 100:
+            raise FeiShuException(
+                f"合并 / 拆分的范围过大：本次涉及 {rows} 行 × {cols} 列，"
+                f"飞书限制为单次最多 5000 行、100 列。请缩小范围后重试。"
+            )
+
+    def merge_cells(
+        self,
+        sheet_range: str,
+        merge_type: Literal["MERGE_ALL", "MERGE_ROWS", "MERGE_COLUMNS"] = "MERGE_ALL",
+    ) -> None:
+        """
+        [合并单元格](https://open.feishu.cn/document/server-docs/docs/sheets-v3/data-operation/merge-cells)
+
+        :param sheet_range: 合并范围，示例 ``'A1:B2'``
+        :param merge_type: 合并方式
+
+            - ``MERGE_ALL``：全部合并成一个单元格（默认）
+            - ``MERGE_ROWS``：按行合并，每行合并成一个单元格
+            - ``MERGE_COLUMNS``：按列合并，每列合并成一个单元格
+
+        .. note::
+            单次操作范围不可超过 **5000 行、100 列**，超限时本地直接报错。
+        """
+        self._deny_if_readonly()
+        self._check_merge_range_limits(sheet_range)
+        self._request.merge_cells(sheet_range, merge_type)
+
+    def unmerge_cells(self, sheet_range: str) -> None:
+        """
+        [拆分单元格](https://open.feishu.cn/document/server-docs/docs/sheets-v3/data-operation/split-cells)
+
+        取消指定范围内的合并单元格。
+
+        :param sheet_range: 拆分范围，示例 ``'A1:B2'``
+
+        .. note::
+            单次操作范围不可超过 **5000 行、100 列**，超限时本地直接报错。
+        """
+        self._deny_if_readonly()
+        self._check_merge_range_limits(sheet_range)
+        self._request.unmerge_cells(sheet_range)
+
+    def _build_find_condition(self, condition: Union[FindCondition, Dict[str, Any]]) -> Dict[str, Any]:
+        """把查找条件统一转换为飞书接口需要的 ``find_condition`` 结构。
+
+        范围会自动补上 ``sheetId!`` 前缀（飞书要求完整 range）。
+        """
+        if isinstance(condition, FindCondition):
+            return condition.to_dict(self.sheet_id)
+        if isinstance(condition, dict):
+            built = dict(condition)
+            rng = built.get("range") or built.pop("sheet_range", None)
+            if not rng:
+                raise FeiShuException("查找条件缺少 range（查找范围）")
+            if "!" in rng:
+                # sheetId 区分大小写，只把范围部分转成大写
+                prefix, _, cells = rng.partition("!")
+                built["range"] = f"{prefix}!{cells.upper()}"
+            else:
+                built["range"] = f"{self.sheet_id}!{rng.upper()}"
+            built.setdefault("match_case", False)
+            built.setdefault("match_entire_cell", False)
+            built.setdefault("search_by_regex", False)
+            built.setdefault("include_formulas", False)
+            return built
+        raise FeiShuException(
+            f"查找条件类型不支持：[ {type(condition).__name__} ]，"
+            f"请传入 FindCondition 或 dict"
+        )
+
+    def find(
+        self,
+        find: str,
+        condition: Union[FindCondition, Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """
+        [查找单元格](https://open.feishu.cn/document/server-docs/docs/sheets-v3/data-operation/find)
+
+        在指定范围内查找符合条件的单元格位置。
+
+        :param find: 要查找的字符串，``search_by_regex=True`` 时填正则表达式
+        :param condition: 查找条件，传 :class:`~fastfeishu.models.find_condition.FindCondition`
+            或等价的 dict
+        :return: 字典，包含以下键
+
+            - ``matched_cells``：命中的单元格地址列表
+            - ``matched_formula_cells``：命中的公式单元格地址列表
+            - ``rows_count``：命中的行数
+        """
+        data = self._request.find(find, self._build_find_condition(condition)).json()
+        result = data.get("data", {}).get("find_result", {})
+        return {
+            "matched_cells": result.get("matched_cells", []),
+            "matched_formula_cells": result.get("matched_formula_cells", []),
+            "rows_count": result.get("rows_count", 0),
+        }
+
+    def replace(
+        self,
+        find: str,
+        replacement: str,
+        condition: Union[FindCondition, Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """
+        [替换单元格](https://open.feishu.cn/document/server-docs/docs/sheets-v3/data-operation/replace)
+
+        在指定范围内查找并替换符合条件的单元格。
+
+        .. note::
+            单次最多可替换 5000 个单元格，接口频率限制 20 次/分钟。
+
+        :param find: 要查找的字符串，``search_by_regex=True`` 时填正则表达式
+        :param replacement: 替换后的字符串
+        :param condition: 查找条件，传 :class:`~fastfeishu.models.find_condition.FindCondition`
+            或等价的 dict
+        :return: 字典，结构与 :meth:`find` 一致（``matched_cells`` 为被替换的单元格）
+        """
+        self._deny_if_readonly()
+        data = self._request.replace(
+            find, replacement, self._build_find_condition(condition)
+        ).json()
+        result = data.get("data", {}).get("replace_result", {})
+        return {
+            "matched_cells": result.get("matched_cells", []),
+            "matched_formula_cells": result.get("matched_formula_cells", []),
+            "rows_count": result.get("rows_count", 0),
+        }
 
     def write_image(self, cell: str, image: Union[str, bytes], image_name="cell.png"):
         """

@@ -121,3 +121,121 @@ class TestCellTypeConverter:
         result = CellTypeConverter.auto_convert("not-an-email", validate_email=False)
 
         assert not isinstance(result, Email)
+
+
+@pytest.mark.unit
+class TestToSegments:
+    """富文本分段数组转换测试（一个单元格里放多个内容）"""
+
+    def test_list_of_text_links(self):
+        """用户场景：list[TextLink] → 分段数组"""
+        from fastfeishu.models.type import CellTypeConverter
+
+        result = CellTypeConverter.to_segments([
+            TextLink("https://a.example.com", "链接A"),
+            TextLink("https://b.example.com", "链接B"),
+        ])
+
+        assert result == [
+            {"type": "url", "link": "https://a.example.com", "text": "链接A"},
+            {"type": "url", "link": "https://b.example.com", "text": "链接B"},
+        ]
+
+    def test_mixed_text_and_link(self):
+        """文本与链接混排"""
+        from fastfeishu.models.type import CellTypeConverter
+
+        result = CellTypeConverter.to_segments([
+            "详情：",
+            TextLink("https://a.example.com", "链接A"),
+        ])
+
+        assert result[0] == {"type": "text", "text": "详情："}
+        assert result[1]["type"] == "url"
+
+    def test_plain_string_becomes_text_segment(self):
+        """纯字符串转文本分段"""
+        from fastfeishu.models.type import CellTypeConverter
+
+        assert CellTypeConverter.to_segments(["你好"]) == [{"type": "text", "text": "你好"}]
+
+    def test_numbers_become_text_segments(self):
+        """裸数字转文本分段（飞书分段数组不接受裸数字）"""
+        from fastfeishu.models.type import CellTypeConverter
+
+        assert CellTypeConverter.to_segments([1, 2.5]) == [
+            {"type": "text", "text": "1"},
+            {"type": "text", "text": "2.5"},
+        ]
+
+    def test_none_is_skipped(self):
+        """None 跳过不产生分段"""
+        from fastfeishu.models.type import CellTypeConverter
+
+        assert CellTypeConverter.to_segments([None, "a"]) == [{"type": "text", "text": "a"}]
+
+    def test_dict_passthrough(self):
+        """dict 视为已是分段结构，原样透传"""
+        from fastfeishu.models.type import CellTypeConverter
+
+        raw = {"type": "text", "text": "原始"}
+        assert CellTypeConverter.to_segments([raw]) == [raw]
+
+    def test_email_becomes_url_segment(self):
+        """邮箱在分段数组里用 url 分段承载"""
+        from fastfeishu.models.type import CellTypeConverter
+
+        result = CellTypeConverter.to_segments([Email("test@example.com")])
+
+        assert result == [{"type": "url", "text": "test@example.com"}]
+
+    def test_formula_raises_clear_error(self):
+        """公式不能放进分段数组，本地给出清晰报错"""
+        from fastfeishu.models.type import CellTypeConverter
+
+        with pytest.raises(ValueError, match="公式"):
+            CellTypeConverter.to_segments([Formula("=A1")])
+
+    def test_multiple_value_raises_clear_error(self):
+        """下拉列表不能放进分段数组，本地给出清晰报错"""
+        from fastfeishu.models.type import CellTypeConverter, MultipleValue
+
+        with pytest.raises(ValueError, match="下拉列表"):
+            CellTypeConverter.to_segments([MultipleValue(["A", "B"])])
+
+
+@pytest.mark.unit
+class TestStyledLinkConsistency:
+    """带样式链接/邮箱的 text 与 texts 一致性（飞书要求两者匹配）"""
+
+    def test_styled_link_text_must_match_segments(self):
+        """text 与分段拼接不一致时报错"""
+        from fastfeishu.models.type import StyledLink, TextSegment
+
+        with pytest.raises(ValueError, match="一致"):
+            StyledLink(
+                link="https://example.com",
+                text="完全不同的文本",
+                segments=[TextSegment("访问"), TextSegment("页面")],
+            )
+
+    def test_styled_link_text_derived_from_segments(self):
+        """text 缺省时由分段拼接推导"""
+        from fastfeishu.models.type import StyledLink, TextSegment
+
+        result = StyledLink(
+            link="https://example.com",
+            segments=[TextSegment("访问"), TextSegment("页面")],
+        ).to_json()
+
+        assert result["text"] == "访问页面"
+
+    def test_styled_email_segments_must_match_email(self):
+        """邮箱分段拼接必须等于邮箱地址"""
+        from fastfeishu.models.type import StyledEmail, TextSegment
+
+        with pytest.raises(ValueError, match="不一致"):
+            StyledEmail(
+                email="test@example.com",
+                segments=[TextSegment("联系"), TextSegment("我们")],
+            )

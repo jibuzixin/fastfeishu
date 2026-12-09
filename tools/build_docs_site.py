@@ -17,6 +17,7 @@ import re
 import shutil
 import os
 from pathlib import Path
+from typing import Dict, List, Tuple
 
 from markdown_it import MarkdownIt
 from pygments.formatters import HtmlFormatter
@@ -40,7 +41,14 @@ NAV = [
         ("项目架构", "docs/ARCHITECTURE.md"),
     ]),
     ("使用指南", [
-        ("基础操作", "docs/basic-operations.md"),
+        ("基础操作总览", "docs/basic-operations.md"),
+        ("读取数据", "docs/reading.md"),
+        ("写入数据", "docs/writing.md"),
+        ("删除数据", "docs/deleting.md"),
+        ("行列追加", "docs/rows-and-columns.md"),
+        ("合并 / 查找 / 替换", "docs/cell-operations.md"),
+        ("样式设置", "docs/styling.md"),
+        ("高级操作", "docs/advanced.md"),
         ("单元格类型", "docs/cell-types.md"),
         ("批量处理工具", "docs/batch-utils.md"),
         ("Sheet 管理", "docs/sheet-management.md"),
@@ -103,6 +111,74 @@ def build_highlighter() -> tuple[HtmlFormatter, MarkdownIt]:
     return formatter, md
 
 
+# --------------------------------------------------------------------------- #
+# 标题 / 锚点
+# --------------------------------------------------------------------------- #
+
+HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
+
+
+def slugify(text: str) -> str:
+    """生成锚点 id，规则与 GitHub 保持一致。
+
+    小写 → 去掉标点（保留字母数字 / 下划线 / 连字符 / 中文）→ 空白转连字符。
+    不裁剪首尾连字符：GitHub 对 ``🚀 30 秒快速开始`` 生成的是 ``-30-秒快速开始``。
+    """
+    text = text.strip().lower()
+    text = re.sub(r"[^\w\s-]", "", text)
+    text = re.sub(r"\s", "-", text)
+    return text
+
+
+class SlugCounter:
+    """按出现顺序为标题生成唯一锚点（同名标题追加 ``-1``、``-2``）。"""
+
+    def __init__(self) -> None:
+        self._seen: dict[str, int] = {}
+
+    def make(self, title: str) -> str:
+        base = slugify(title)
+        count = self._seen.get(base, 0)
+        self._seen[base] = count + 1
+        return base if count == 0 else f"{base}-{count}"
+
+
+def headings_from_tokens(tokens) -> List[Tuple[int, str, str]]:
+    """从 markdown-it 的 token 流中提取标题结构。
+
+    返回 ``[(level, title, slug)]``。直接复用解析器的结果，代码块内的
+    ``# 注释`` 不会被误当成标题 —— 这是手写围栏解析做不到的。
+
+    slug 与正文注入的 id 来自同一次计算，保证侧边栏锚点与正文完全一致。
+    """
+    counter = SlugCounter()
+    out: List[Tuple[int, str, str]] = []
+    for i, token in enumerate(tokens):
+        if token.type != "heading_open":
+            continue
+        level = int(token.tag[1:])
+        title = ""
+        if i + 1 < len(tokens) and tokens[i + 1].type == "inline":
+            title = tokens[i + 1].content.strip()
+        out.append((level, title, counter.make(title)))
+    return out
+
+
+def inject_heading_ids(tokens, headings: List[Tuple[int, str, str]]) -> None:
+    """给 markdown-it 的标题 token 注入 id 属性。
+
+    直接改 token 的 attr，渲染出的 ``<h2 id="...">`` 即可被锚点链接命中。
+    """
+    idx = 0
+    for token in tokens:
+        if token.type != "heading_open":
+            continue
+        if idx >= len(headings):
+            break
+        token.attrSet("id", headings[idx][2])
+        idx += 1
+
+
 def rewrite_links(md_text: str, source: Path) -> str:
     """把仓库相对链接改写为站点内部链接。"""
     def repl(match: re.Match) -> str:
@@ -135,7 +211,7 @@ def rewrite_links(md_text: str, source: Path) -> str:
 # --------------------------------------------------------------------------- #
 # 页面模板
 # --------------------------------------------------------------------------- #
-def render_nav(current: str) -> str:
+def render_nav(current: str, toc_map: Dict[str, List[Tuple[int, str, str]]]) -> str:
     current_dir = Path(current).parent
     parts = ['<nav class="sidebar">']
     for group, items in NAV:
@@ -147,6 +223,18 @@ def render_nav(current: str) -> str:
             parts.append(
                 f'<a class="nav-item{active}" href="{href}">{html.escape(title)}</a>'
             )
+            # 当前页展开本页小标题，其它页折叠
+            headings = [h for h in toc_map.get(src, []) if h[0] <= 3]
+            if headings:
+                open_attr = " open" if active else ""
+                parts.append(f'<details class="nav-sub"{open_attr}>')
+                parts.append('<summary class="nav-sub-summary">本页小节</summary>')
+                for level, h_title, slug in headings:
+                    cls = "nav-subitem nav-subitem-3" if level == 3 else "nav-subitem"
+                    parts.append(
+                        f'<a class="{cls}" href="{href}#{slug}">{html.escape(h_title)}</a>'
+                    )
+                parts.append("</details>")
         parts.append("</div>")
     parts.append(
         f'<a class="nav-repo" href="{REPO_URL}" target="_blank" rel="noopener">GitHub 仓库 ↗</a>'
@@ -155,8 +243,8 @@ def render_nav(current: str) -> str:
     return "\n".join(parts)
 
 
-def render_page(title: str, source: str, body: str) -> str:
-    nav = render_nav(source)
+def render_page(title: str, source: str, body: str, toc_map) -> str:
+    nav = render_nav(source, toc_map)
     depth = len(Path(source).parent.parts)  # README.md 在根目录 → 0
     prefix = "../" * depth
     heading = title
@@ -279,6 +367,25 @@ a:hover { text-decoration: underline; }
 }
 .nav-item:hover { background: var(--bg-soft); color: var(--text); text-decoration: none; }
 .nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.nav-sub { margin: 2px 0 6px; }
+.nav-sub-summary {
+  cursor: pointer; list-style: none; padding: 2px 10px;
+  color: var(--text-soft); font-size: 12px; letter-spacing: .02em;
+}
+.nav-sub-summary::-webkit-details-marker { display: none; }
+.nav-sub-summary::before { content: "▸ "; font-size: 10px; }
+.nav-sub[open] > .nav-sub-summary::before { content: "▾ "; }
+.nav-sub-summary:hover { color: var(--text); }
+.nav-subitem {
+  display: block; padding: 4px 10px 4px 22px; border-radius: 6px;
+  color: var(--text-soft); font-size: 13px; line-height: 1.5;
+  border-left: 2px solid transparent;
+}
+.nav-subitem:hover {
+  background: var(--bg-soft); color: var(--accent);
+  text-decoration: none; border-left-color: var(--accent);
+}
+.nav-subitem-3 { padding-left: 34px; font-size: 12.5px; opacity: .85; }
 .nav-repo {
   display: block; margin: 26px 10px 0; padding-top: 16px;
   border-top: 1px solid var(--border); font-size: 13.5px;
@@ -354,18 +461,30 @@ def build(out_dir: Path) -> None:
         shutil.copy2(ROOT / "LICENSE", out_dir / "LICENSE")
 
     missing = []
+    # 先解析全部页面，收集标题结构（供侧边栏渲染小节导航）
+    parsed: Dict[str, tuple] = {}
+    toc_map: Dict[str, List[Tuple[int, str, str]]] = {}
+    for _, src in PAGES:
+        source = ROOT / src
+        if not source.is_file():
+            continue
+        text = rewrite_links(source.read_text(encoding="utf-8"), source)
+        tokens = md.parse(text)
+        headings = headings_from_tokens(tokens)
+        parsed[src] = (tokens, headings)
+        toc_map[src] = headings
+
     for title, src in PAGES:
         source = ROOT / src
         if not source.is_file():
             missing.append(src)
             continue
-        text = source.read_text(encoding="utf-8")
-        text = rewrite_links(text, source)
-        tokens = md.parse(text)
+        tokens, headings = parsed[src]
+        inject_heading_ids(tokens, headings)
         html_out = md.renderer.render(tokens, md.options, {})
         target = out_dir / Path(src).with_suffix(".html")
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(render_page(title, src, html_out), encoding="utf-8")
+        target.write_text(render_page(title, src, html_out, toc_map), encoding="utf-8")
 
     index = out_dir / "index.html"
     readme_page = out_dir / "README.html"

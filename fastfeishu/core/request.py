@@ -7,7 +7,7 @@ from fastfeishu.models import SheetProperties
 from requests import Response
 
 from fastfeishu.configs.settings import get_feishu_property
-from fastfeishu.models.type import Formula, FeiShuCellType
+from fastfeishu.models.type import Formula, FeiShuCellType, CellTypeConverter
 from fastfeishu.helpers import base64_image, extract_filename_from_response
 from fastfeishu.exceptions.exception import FeiShuException, FeiShuRequestException
 from fastfeishu.models.feishu_var import FeishuVariable
@@ -357,6 +357,7 @@ class FeiShuRequest:
 
         在电子表格工作表的指定范围的起始位置上方增加若干行，并在该范围中填充数据。
         """
+        data_list = self._preprocess_data_grid(data_list)
 
         url = self._build_url(
             self.link_sheets.insert.format(SHEET_TOKEN=self.sheet_token).human_repr(),
@@ -375,6 +376,7 @@ class FeiShuRequest:
 
         处理逻辑:
         - FeiShuCellType: 调用 to_json() 方法
+        - list/tuple: 转换为富文本分段数组（一个单元格里放多个链接/文本混排）
         - NaN: 转换为 None
         - 公式（以 = 开头的字符串）: 封装为 Formula 对象
         - datetime/Decimal/bool: 转换为字符串
@@ -390,25 +392,31 @@ class FeiShuRequest:
                 return str(o)
             raise TypeError(f"对象类型：[ {type(o).__name__} ] 不是一个可 JSON 序列化的，写入失败")
 
-        for r, row in enumerate(data_list):
-            for c, item in enumerate(row):
+        processed: List[List[Any]] = []
+        for row in data_list:
+            new_row: List[Any] = []
+            for item in row:
                 if isinstance(item, FeiShuCellType):
-                    data_list[r][c] = item.to_json()
+                    new_row.append(item.to_json())
+                elif isinstance(item, (list, tuple)):
+                    # 一个单元格里放多个内容 → 飞书富文本分段数组
+                    new_row.append(CellTypeConverter.to_segments(list(item)))
                 elif isinstance(item, bool):
-                    data_list[r][c] = "True" if item else "False"
+                    new_row.append("True" if item else "False")
                 elif isinstance(item, float) and math.isnan(item):
-                    data_list[r][c] = None
+                    new_row.append(None)
                 elif item is None or isinstance(item, (int, float)):
-                    continue
+                    new_row.append(item)
                 elif isinstance(item, str):  # 公式
                     if item.startswith("="):
-                        data_list[r][c] = Formula(item).to_json()
+                        new_row.append(Formula(item).to_json())
                     else:
-                        continue
+                        new_row.append(item)
                 else:
-                    data_list[r][c] = json.dumps(item, default=_default, ensure_ascii=False, indent=4)
+                    new_row.append(json.dumps(item, default=_default, ensure_ascii=False, indent=4))
+            processed.append(new_row)
 
-        return data_list
+        return processed
 
     def write(self, sheet_range: str, data_list: List[List[Any]]) -> requests.Response:
         """
@@ -483,6 +491,7 @@ class FeiShuRequest:
 
             - INSERT_ROWS ：插入足够数量的行后再进行数据追加
         """
+        data_list = self._preprocess_data_grid(data_list)
 
         url = self._build_url(
             self.link_sheets.append.format(SHEET_TOKEN=self.sheet_token)
@@ -781,6 +790,102 @@ class FeiShuRequest:
         )
         body = {"data": processed_data}
         return self._do_request("PUT", url, data=json.dumps(body))
+
+    # ========== 单元格合并 / 拆分 / 查找 / 替换 ==========
+
+    @staticmethod
+    def _format_range(sheet_id: str, sheet_range: str) -> str:
+        """拼接飞书接口需要的完整 range。
+
+        形如 ``sheetId!A1:B2``。只把范围部分转成大写 —— sheetId 区分大小写，
+        整体 ``upper()`` 会导致飞书报「工作表 ID 不存在」。
+        """
+        if "!" in sheet_range:
+            prefix, _, cells = sheet_range.partition("!")
+            return f"{prefix}!{cells.upper()}"
+        return f"{sheet_id}!{sheet_range.upper()}"
+
+    def merge_cells(self, sheet_range: str, merge_type: str = "MERGE_ALL") -> requests.Response:
+        """
+        [合并单元格](https://open.feishu.cn/document/server-docs/docs/sheets-v3/data-operation/merge-cells)
+
+        Args:
+            sheet_range: 合并范围，示例 ``'A1:B2'``
+            merge_type: 合并方式，可选值：
+
+                - ``MERGE_ALL``：全部合并成一个单元格（默认）
+                - ``MERGE_ROWS``：按行合并，每行合并成一个单元格
+                - ``MERGE_COLUMNS``：按列合并，每列合并成一个单元格
+        """
+        url = self._build_url(
+            self.link_sheets.mergeCells.format(SHEET_TOKEN=self.sheet_token).human_repr(),
+        )
+        body = {
+            "range": self._format_range(self.sheet_id, sheet_range),
+            "mergeType": merge_type,
+        }
+        return self._do_request("POST", url, data=json.dumps(body))
+
+    def unmerge_cells(self, sheet_range: str) -> requests.Response:
+        """
+        [拆分单元格](https://open.feishu.cn/document/server-docs/docs/sheets-v3/data-operation/split-cells)
+
+        取消指定范围内的合并单元格。
+
+        Args:
+            sheet_range: 拆分范围，示例 ``'A1:B2'``
+        """
+        url = self._build_url(
+            self.link_sheets.unmergeCells.format(SHEET_TOKEN=self.sheet_token).human_repr(),
+        )
+        body = {"range": self._format_range(self.sheet_id, sheet_range)}
+        return self._do_request("POST", url, data=json.dumps(body))
+
+    def find(self, find: str, find_condition: Dict[str, Any]) -> requests.Response:
+        """
+        [查找单元格](https://open.feishu.cn/document/server-docs/docs/sheets-v3/data-operation/find)
+
+        在指定范围内查找符合条件的单元格位置。
+
+        Args:
+            find: 要查找的字符串，``search_by_regex=True`` 时填正则表达式
+            find_condition: 查找条件，见 :class:`~fastfeishu.models.find_condition.FindCondition`
+        """
+        url = self._build_url(
+            self.link_sheets.find
+            .format(SHEET_TOKEN=self.sheet_token, SHEET_ID=self.sheet_id)
+            .human_repr(),
+        )
+        body = {"find_condition": find_condition, "find": find}
+        return self._do_request("POST", url, data=json.dumps(body))
+
+    def replace(
+        self, find: str, replacement: str, find_condition: Dict[str, Any]
+    ) -> requests.Response:
+        """
+        [替换单元格](https://open.feishu.cn/document/server-docs/docs/sheets-v3/data-operation/replace)
+
+        在指定范围内查找并替换符合条件的单元格。
+
+        .. note::
+            单次最多可替换 5000 个单元格，接口频率限制为 20 次/分钟。
+
+        Args:
+            find: 要查找的字符串，``search_by_regex=True`` 时填正则表达式
+            replacement: 替换后的字符串
+            find_condition: 查找条件，见 :class:`~fastfeishu.models.find_condition.FindCondition`
+        """
+        url = self._build_url(
+            self.link_sheets.replace
+            .format(SHEET_TOKEN=self.sheet_token, SHEET_ID=self.sheet_id)
+            .human_repr(),
+        )
+        body = {
+            "find_condition": find_condition,
+            "find": find,
+            "replacement": replacement,
+        }
+        return self._do_request("POST", url, data=json.dumps(body))
 
     # ========== 导出任务相关方法 ==========
 

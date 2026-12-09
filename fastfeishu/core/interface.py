@@ -111,6 +111,22 @@ class FeiShuInterface(abc.ABC):
     @abc.abstractmethod
     def set_styles(self, data: List['StyleRangeData']): ...
 
+    @abc.abstractmethod
+    def merge_cells(
+        self,
+        sheet_range: str,
+        merge_type: Literal["MERGE_ALL", "MERGE_ROWS", "MERGE_COLUMNS"] = "MERGE_ALL",
+    ) -> None: ...
+
+    @abc.abstractmethod
+    def unmerge_cells(self, sheet_range: str) -> None: ...
+
+    @abc.abstractmethod
+    def find(self, find: str, condition: Any) -> Dict[str, Any]: ...
+
+    @abc.abstractmethod
+    def replace(self, find: str, replacement: str, condition: Any) -> Dict[str, Any]: ...
+
 class IterableSheetProtocol(Protocol):
     def iterrows(
         self,

@@ -19,7 +19,14 @@ README 只做项目门面（logo、特性表、30 秒快速开始、文档索引
 | 文档 | 内容 |
 | --- | --- |
 | `docs/getting-started.md` | 安装、可选依赖、环境变量、目录结构 |
-| `docs/basic-operations.md` | 读取 / 写入 / 删除 / 行列追加 / 样式 |
+| `docs/basic-operations.md` | 基础操作总览（索引页，指向下列各篇） |
+| `docs/reading.md` | 读取：单元格 / 范围 / 行 / 列 / 流式 / 图片 |
+| `docs/writing.md` | 写入：范围 / 批量 / 按列名 / 悬挂表头 / 图片 |
+| `docs/deleting.md` | 删除行列、插入列 |
+| `docs/rows-and-columns.md` | 在末尾追加行 / 列 |
+| `docs/cell-operations.md` | 合并 / 拆分 / 查找 / 替换 |
+| `docs/styling.md` | 单元格样式与完整样式参数表 |
+| `docs/advanced.md` | 占位符替换、Sheet 属性配置 |
 | `docs/cell-types.md` | 单元格类型与富文本 |
 | `docs/batch-utils.md` | `FeiShuUtil`、批量下载、抽样 |
 | `docs/sheet-management.md` | Sheet 创建 / 复制 / 属性 |
@@ -41,6 +48,8 @@ python -m http.server -d site 8000       # 本地预览
 ```
 
 - 导航结构在脚本顶部的 `NAV` 中维护，新增文档需登记，否则不会出现在站点里
+- 侧边栏会自动抓取每篇文档的 h2/h3 标题生成「本页小节」导航（当前页默认展开），
+  正文标题 id 按 GitHub 规则生成，跨页锚点链接可直接命中
 - 站点目录结构与仓库一致（`site/docs/*.html`），站内链接会自动改写为 `.html`
 - GitHub Pages 发布来源：分支 `main` + 目录 `/site`（或用 GitHub Actions 部署）
 - 依赖：`markdown-it-py` + `Pygments`（仅构建期需要，不进项目依赖）
