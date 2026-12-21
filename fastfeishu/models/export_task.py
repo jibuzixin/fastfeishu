@@ -1,6 +1,8 @@
 """
 导出任务相关的数据模型
 """
+
+from __future__ import annotations
 from enum import Enum
 from typing import Optional, Literal
 

@@ -30,7 +30,7 @@ DOCS = ROOT / "docs"
 ASSETS = ROOT / "assets"
 
 SITE_TITLE = "fastfeishu 文档"
-SITE_TAGLINE = "飞书 Sheets API v3 的 Python 高级封装"
+SITE_TAGLINE = "用 Python 管理飞书云空间、文档、电子表格和机器人消息"
 REPO_URL = "https://github.com/jibuzixin/fastfeishu"
 
 # (分组标题, [(页面标题, markdown 源路径)]) —— 源路径相对仓库根目录
@@ -42,6 +42,8 @@ NAV = [
     ]),
     ("使用指南", [
         ("基础操作总览", "docs/basic-operations.md"),
+        ("新版文档", "docs/docx.md"),
+        ("云空间与文件夹", "docs/drive.md"),
         ("读取数据", "docs/reading.md"),
         ("写入数据", "docs/writing.md"),
         ("删除数据", "docs/deleting.md"),

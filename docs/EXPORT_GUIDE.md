@@ -1,6 +1,14 @@
 # 飞书云文档导出功能使用指南
 
-本文档介绍如何使用 fastfeishu 导出云文档功能。
+导出 Word、PDF、Excel 或 CSV 时使用本页的异步导出任务。需要 Markdown 和本地图片时，使用[新版文档的 Markdown 导出](docx.md#读取和导出-markdown)，可直接传入文档链接。
+
+```python
+from fastfeishu.core import FeiShuDocx
+
+doc = FeiShuDocx("https://example.feishu.cn/docx/DocID", readonly=True)
+path = doc.export_markdown("reports/weekly.md")
+print(path)
+```
 
 ## 功能概述
 
@@ -26,7 +34,7 @@ export FS_APP_SECRET="your_app_secret"
 
 ## 使用方式
 
-导出功能提供了两种使用方式：
+可按需选择直接导出、分步执行或自行轮询。
 
 ### 方式一：一步到位（推荐）
 
@@ -142,23 +150,15 @@ else:
 
 ### 方式三：使用底层 API（一般用不到）
 
-前两种方式都由 `utils/export_util.py` 封装了认证、重试与轮询。**除非你需要自己控制完整请求过程**，否则不要直接用这一层：它要求你自备一个可用的 `FeiShuRequest`，并且返回的是原始 `Response`，没有错误码转换和重试。
+需要自行控制轮询时，可复用已有电子表格的 `raw_request`。底层方法返回 HTTP 响应。只想导出一篇文档时，用方式一即可，无需额外打开电子表格。
 
 ```python
-from fastfeishu.core.request import FeiShuRequest
-from fastfeishu.models.export_task import ExportTaskResult
 import time
-
-# 初始化 request（需要一个有效的飞书链接用于认证）
-request = FeiShuRequest("https://your-feishu-link")
-
-```python
-from fastfeishu.core.request import FeiShuRequest
+from fastfeishu.core import FeiShuSheet
 from fastfeishu.models.export_task import ExportTaskResult
-import time
 
-# 初始化 request（需要一个有效的飞书链接用于认证）
-request = FeiShuRequest("https://your-feishu-link")
+sheet = FeiShuSheet("https://example.feishu.cn/sheets/SheetID?sheet=TabID")
+request = sheet.raw_request
 
 # 1. 创建导出任务
 response = request.create_export_task(
@@ -169,7 +169,7 @@ response = request.create_export_task(
 ticket = response.json()["data"]["ticket"]
 
 # 2. 手动轮询任务状态
-while True:
+for _ in range(60):
     response = request.get_export_task_result(
         ticket=ticket,
         token="doxcnxxxxxxxxxxxxxx"
@@ -181,11 +181,12 @@ while True:
         print("任务完成")
         break
     elif result.is_failed:
-        print(f"任务失败: {result.job_error_msg}")
-        break
+        raise RuntimeError(result.job_error_msg)
 
     print("任务处理中...")
     time.sleep(2)
+else:
+    raise TimeoutError("导出任务尚未完成")
 
 # 3. 下载文件
 response = request.download_export_file(result.file_token)
@@ -347,7 +348,7 @@ for doc in documents:
 from fastfeishu.core import FeiShuSheet
 from fastfeishu.utils.export_util import FeiShuExportUtil
 
-s = FeiShuSheet("https://your-feishu-link")
+s = FeiShuSheet("https://example.feishu.cn/sheets/SheetID?sheet=TabID")
 exporter = FeiShuExportUtil(s.raw_request)
 content = exporter.download_export_file_simple(file_token)
 ```

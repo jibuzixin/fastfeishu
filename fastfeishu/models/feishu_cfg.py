@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from yarl import URL
 from pydantic_settings import BaseSettings
 
@@ -32,9 +34,10 @@ class AuthSettings(BaseSettings):
     tenantToken: LinkAttribute
 
 class MediaSettings(BaseSettings):
-    """下载图片等媒体素材"""
+    """上传和下载媒体素材"""
     target: str
     imageDownload: LinkAttribute
+    uploadAll: LinkAttribute = LinkAttribute(url="drive/v1/medias/upload_all")
 
 class SheetsSettings(BaseSettings):
     """操作 Sheet 相关"""
@@ -74,6 +77,21 @@ class WorkBookSettings(BaseSettings):
     target: str
     create: LinkAttribute
 
+class DriveSettings(BaseSettings):
+    """云空间文件和文件夹。"""
+    target: str = "drive"
+    files: LinkAttribute = LinkAttribute(url="drive/v1/files")
+    rootMeta: LinkAttribute = LinkAttribute(url="drive/explorer/v2/root_folder/meta")
+
+
+class DocxSettings(BaseSettings):
+    """新版文档及知识库链接解析。"""
+    target: str = "docx"
+    documents: LinkAttribute = LinkAttribute(url="docx/v1/documents")
+    content: LinkAttribute = LinkAttribute(url="docs/v1/content")
+    wikiNode: LinkAttribute = LinkAttribute(url="wiki/v2/spaces/get_node")
+
+
 class ImSettings(BaseSettings):
     """即时消息（IM）相关接口"""
     target: str
@@ -95,6 +113,9 @@ class LinksSettings(BaseSettings):
     sheets: SheetsSettings
     workBook: WorkBookSettings
     export: ExportSettings
+    # 兼容未配置新版文档端点的旧版 YAML
+    drive: DriveSettings = DriveSettings()
+    docx: DocxSettings = DocxSettings()
     # IM 段带默认值：用户自定义配置文件若早于该功能存在，缺键时回落到内置 URL
     im: ImSettings = ImSettings(
         target="im",

@@ -5,6 +5,8 @@
 可以被 models、core、utils 等任何层级安全导入。
 """
 
+from __future__ import annotations
+
 import re
 import base64
 import math

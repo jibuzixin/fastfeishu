@@ -60,7 +60,7 @@ git push origin dev
 ### CI 测试（GitHub Actions）
 
 - **触发时机**: 创建 Pull Request 时
-- **测试内容**: 在 Python 3.11 和 3.12 上运行单元测试
+- **测试内容**: 在 Python 3.9、3.11 和 3.12 上运行单元测试
 - **测试环境**: 干净的 Linux 环境
 - **失败处理**: PR 无法合并，需要修复
 

@@ -2,7 +2,7 @@
 
 ## 构造参数
 
-`FeiShuSheet(link, readonly=False, app_id=None, app_secret=None)`：
+用 `FeiShuSheet(link, readonly=False, app_id=None, app_secret=None, *, client=None)` 打开工作表。传入 `client` 可复用鉴权，此时请省略应用凭证。
 
 | 参数 | 类型 | 默认 | 说明 |
 | --- | --- | --- | --- |
@@ -12,6 +12,39 @@
 | `app_secret` | str | `None` | 应用密钥，不传则读环境变量 `FS_APP_SECRET` |
 
 `FeiShuMessage(app_id=None, app_secret=None)`：消息发送器，凭证规则同上，详见[消息发送](message.md)。
+
+## FeiShuDocx 主要方法
+
+用 `FeiShuDocx(link, readonly=False, app_id=None, app_secret=None, *, client=None)` 打开新版文档。支持文档 ID、`/docx/` 链接和指向新版文档的 `/wiki/` 链接。凭证规则与表格相同。
+
+- `FeiShuDocx.create(title, folder_token=None)` 创建文档并返回实例。打开或创建文档时都可以传 `client=sheet.raw_request` 复用表格的应用凭证，无需再传 `app_id` 或 `app_secret`。
+- `copy(title, folder_token="", *, wait=True)` 复制文档并返回新的 `FeiShuDocx`，用 `.url` 查看链接。`move_to(folder_token)` 移动当前文档。
+- `replace_placeholder(values=None, **kwargs)` [替换当前文档占位符](docx.md#复制文档并替换模板)，返回替换次数、更新块数和版本号。
+- `list_embedded_sheets(*, include_headings=False)` 默认返回块 ID、工作簿 token 和工作表 ID。传入 `True` 可额外列出标题路径和索引。`get_embedded_sheet(index=0, *, block_id=None, heading=None)` 支持按[所属标题或完整路径](docx.md#按所属标题查找电子表格)打开工作表，`create_embedded_sheet(rows=3, columns=3, *, parent_id=None, index=-1, after_heading=None, placeholder=None)` 插入新表，二者均返回 [FeiShuSheet](docx.md#内嵌电子表格)。
+- `document_id`、`url`、`drive` 分别获取文档 ID、链接和云空间客户端。`is_readonly()` 返回当前实例的只读设置。
+- `get_metadata()` 和 `read_text()` 分别返回文档信息和纯文本。
+- `read_markdown(*, include_title=True, revision_id=-1, image_base_dir=None, source="auto")` 优先使用飞书整篇 Markdown 接口，返回字符串。指定目录时同时下载图片。
+- `export_markdown(output_path, *, download_images=True, include_title=True, revision_id=-1, source="auto")` 保存 Markdown 文件并返回 `Path`，默认使用同级 `images/` 下的相对路径。两个方法都支持 `source="official"` 强制官方整篇转换和 `source="blocks"` 按块转换。
+- `set_title(title, *, revision_id=-1, client_token=None)` 单独更新文档标题，保留正文。
+- `iter_blocks()`、`iter_children()` 自动分页，`get_block(block_id)` 读取单个块。
+- `text_block()` 构造段落或标题，`append_text()` 追加文本，`update_text()` 替换块内文本。
+- `write_markdown(markdown, *, mode="overwrite", parent_id=None, index=-1, revision_id=-1, client_token=None, image_base_dir=None, upload_images=True, title=None, title_from_heading=False)` [默认覆盖正文](docx.md#写入-markdown)，保留文档链接和标题。使用 `mode="append"` 追加或按 `index` 插入。传入 `parent_id` 时只处理指定父块下的内容。
+- `create_blocks()`、`create_descendants()`、`update_block()`、`batch_update_blocks()`、`delete_blocks()` 返回飞书响应中的 `data` 字典。
+
+权限、参数、返回值及示例见[新版文档](docx.md)。
+
+## FeiShuFolder 主要方法
+
+通过 `FeiShuFolder(link, readonly=False, app_id=None, app_secret=None, *, client=None)` 或 `drive.folder(link)` [绑定文件夹](drive.md#绑定文件夹)。使用 `folder_token` 读取目录 token，使用 `iter_files(page_size=100)`、`list_files()`、`list_folders()` 查看直接子项。`create_folder(name)` 返回子目录实例，`create_docx(title)` 返回文档实例。
+
+## FeiShuDrive 主要方法
+
+通过 `doc.drive` 或 `FeiShuDrive(app_id=None, app_secret=None, *, client=None, readonly=False)` 操作[云空间文件夹](drive.md#跨目录管理)。文件夹参数接受 token 或完整链接。
+
+- `get_root_folder()`、`iter_files()`、`list_files()`、`list_folders()` 查看根目录或指定文件夹内容。
+- `create_folder(name, folder_token="")` 创建文件夹。
+- `copy_file(file_token, name, folder_token="", *, file_type="docx")` 返回副本信息。`move_file(file_token, folder_token, *, file_type="docx")` 移动文件。
+- `move_folder(folder, folder_token)` 和 `delete_folder(folder)` 提交异步任务，使用 `get_task_status(task_id)` 查询。
 
 ## FeiShuSheet 主要方法
 

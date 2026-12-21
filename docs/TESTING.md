@@ -392,19 +392,19 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ['3.11', '3.12']
+        python-version: ['3.9', '3.11', '3.12']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install -r requirements-dev.txt
+      - run: pip install -r requirements-dev.txt -e ".[image,download]" numpy
       - run: pytest tests/unit -v -m unit --cov=fastfeishu
 ```
 
 **CI 流程**：
 - ✅ PR 时自动运行单元测试
-- ✅ 多 Python 版本测试（3.11, 3.12）
+- ✅ 多 Python 版本测试（3.9、3.11、3.12）
 - ✅ 生成覆盖率报告
 - ✅ 测试失败时阻止合并
 
