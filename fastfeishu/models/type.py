@@ -21,6 +21,8 @@ FastFeishu 类型系统 - 建造者模式实现
     # 直接实例化（仍然支持）
     style = SegmentStyle(bold=True, foreColor="#ff0000")
 """
+
+from __future__ import annotations
 from abc import ABC
 from dataclasses import dataclass, field, asdict
 from typing import List, Optional, Union, Literal, Any, Dict

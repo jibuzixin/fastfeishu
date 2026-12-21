@@ -2,6 +2,8 @@
 
 ## 安装
 
+支持 Python 3.9 及以上版本。下方示例使用 Python 3.11，已有 3.9 环境可直接安装。Python 3.9 和 3.10 会自动安装 `typing_extensions` 以提供 `Self`。
+
 ### 开发者安装（推荐）
 
 如果你想参与开发或修改代码，使用一键安装脚本：
@@ -40,7 +42,7 @@ pip install ".[download]"   # 需要批量异步下载图片（aiohttp）：batc
 pip install ".[image,download]"  # 一次装齐
 ```
 
-> 核心安装只含 `requests / PyYAML / yarl / pydantic_settings / python-dotenv`，
+> 核心安装只含 `requests / urllib3 / PyYAML / yarl / pydantic_settings / python-dotenv`，
 > 不含 pandas/Pillow/aiohttp。调用未安装的可选功能时会给出友好的安装提示。
 
 ## 环境变量配置
@@ -53,14 +55,31 @@ FS_APP_ID=''           # 飞书应用ID
 FS_APP_SECRET=''       # 飞书应用密钥
 ```
 
-也可以不配环境变量，直接在构造时指定（优先级高于环境变量）：
+使用 `.env` 时，在脚本开头执行 `from dotenv import load_dotenv` 和 `load_dotenv()`，将凭证加载到环境变量。也可以在构造时直接指定，优先级高于环境变量。
 
 ```python
-from fastfeishu.core import FeiShuSheet, FeiShuMessage
+from fastfeishu.core import FeiShuDocx, FeiShuSheet, FeiShuMessage
 
 s = FeiShuSheet('飞书链接', app_id='cli_xxx', app_secret='xxx')
+doc = FeiShuDocx('https://example.feishu.cn/docx/DocID', app_id='cli_xxx', app_secret='xxx')
 msg = FeiShuMessage(app_id='cli_xxx', app_secret='xxx')
 ```
+
+## 第一次运行
+
+以下示例只读取文档标题和版本号。请使用真实的新版文档链接，并确保应用拥有对应的阅读权限。
+
+```python
+from dotenv import load_dotenv
+from fastfeishu.core import FeiShuDocx
+
+load_dotenv()
+doc = FeiShuDocx("https://example.feishu.cn/docx/DocID", readonly=True)
+info = doc.get_metadata()
+print(info["title"], info["revision_id"])
+```
+
+能读取标题后，可以继续[按任务查找示例](basic-operations.md)。如果访问失败，请分别检查应用的接口权限和目标文件的协作权限。应用根目录与个人云空间根目录不同，创建内容时可[指定文件夹](drive.md)。
 
 ## 目录结构
 
@@ -71,10 +90,18 @@ msg = FeiShuMessage(app_id='cli_xxx', app_secret='xxx')
 │   ├── helpers.py                  # 纯工具函数（零依赖）
 │   ├── configs/                    # 配置管理
 │   ├── core/                       # 核心实现
-│   │   ├── interface.py            # 抽象接口
-│   │   ├── operations.py           # 操作层
-│   │   ├── request.py              # API请求层
-│   │   └── sheet.py                # 高层接口
+│   │   ├── client.py               # 表格和文档共用的鉴权与 HTTP 请求
+│   │   ├── drive.py                # 云空间文件及文件夹管理
+│   │   ├── folder.py               # 绑定单个目录
+│   │   ├── _docx_template.py       # 富文本占位符匹配
+│   │   ├── _docx_markdown.py       # 按文档块生成 Markdown
+│   │   ├── _docx_images.py         # Markdown 图片上传和下载
+│   │   ├── docx.py                 # 新版文档和块操作
+│   │   ├── message.py              # 机器人消息
+│   │   ├── interface.py            # 表格抽象接口
+│   │   ├── operations.py           # 表格操作层
+│   │   ├── request.py              # 表格请求与导出
+│   │   └── sheet.py                # 表格高层接口
 │   ├── exceptions/                 # 异常类
 │   ├── models/                     # 数据模型
 │   │   ├── sheet_properties.py     # Sheet属性配置
@@ -83,6 +110,7 @@ msg = FeiShuMessage(app_id='cli_xxx', app_secret='xxx')
 │   │   └── type.py                 # 单元格类型
 │   └── utils/                      # 高级工具
 │       ├── common.py               # 批量下载等高级功能
+│       ├── export_util.py          # 异步导出任务与下载
 │       ├── feishu_util.py          # FeiShuUtil 工具类
 │       └── partition_grid.py       # 网格分区算法
 ├── requirements.txt                # 核心依赖列表（与 pyproject.toml 同步）

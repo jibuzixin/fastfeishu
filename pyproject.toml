@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "fastfeishu"
 version = "0.1.0"
-description = "飞书文档快速操作API - 飞书（Lark）Sheets API v3 的高级 Python 封装"
+description = "飞书电子表格、新版文档（Docx）和机器人消息的 Python 封装"
 readme = "README.md"
 requires-python = ">=3.9"
 license = {text = "MIT"}
@@ -28,10 +28,12 @@ classifiers = [
 # pandas / Pillow / aiohttp 已下沉为可选依赖，按需安装对应 extras
 dependencies = [
     "requests>=2.28.0",
+    "urllib3>=1.26.18,<3",
     "python-dotenv>=1.0.0",
     "PyYAML>=6.0",
     "yarl>=1.9.0",
     "pydantic_settings>=2.0.0",
+    "typing_extensions>=4.0.0; python_version < '3.11'",
 ]
 
 [project.optional-dependencies]

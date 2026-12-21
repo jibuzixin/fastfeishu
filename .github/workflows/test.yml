@@ -8,10 +8,11 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # setup-python 未提供 Ubuntu 26.04 的 Python 3.9 构建。
+    runs-on: ${{ matrix.python-version == '3.9' && 'ubuntu-24.04' || 'ubuntu-latest' }}
     strategy:
       matrix:
-        python-version: ['3.11', '3.12']
+        python-version: ['3.9', '3.11', '3.12']
       fail-fast: false  # 一个版本失败不影响其他版本
 
     steps:
@@ -32,7 +33,7 @@ jobs:
         python -m pip install --upgrade pip
         pip install -r requirements.txt
         pip install -r requirements-dev.txt
-        pip install -e .
+        pip install -e ".[image,download]" numpy
 
     - name: 运行单元测试
       env:

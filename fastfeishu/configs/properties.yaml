@@ -9,6 +9,8 @@ feishu:
       target: drive
       imageDownload:
         url: drive/v1/medias/{FILE_TOKEN}/download
+      uploadAll:
+        url: drive/v1/medias/upload_all
     sheets:
       target: sheets
       metainfo:
@@ -47,6 +49,20 @@ feishu:
         url: sheets/v3/spreadsheets/{SHEET_TOKEN}/sheets/{SHEET_ID}/find
       replace:
         url: sheets/v3/spreadsheets/{SHEET_TOKEN}/sheets/{SHEET_ID}/replace
+    drive:
+      target: drive
+      files:
+        url: drive/v1/files
+      rootMeta:
+        url: drive/explorer/v2/root_folder/meta
+    docx:
+      target: docx
+      documents:
+        url: docx/v1/documents
+      content:
+        url: docs/v1/content
+      wikiNode:
+        url: wiki/v2/spaces/get_node
     im:
       target: im
       sendMessage:

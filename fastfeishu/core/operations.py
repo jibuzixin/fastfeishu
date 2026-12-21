@@ -1,8 +1,17 @@
+from __future__ import annotations
+
 import os
+import sys
 import requests
 
 from io import BytesIO
-from typing import Any, Dict, List, Literal, Union, Self, Tuple
+from typing import Any, Dict, List, Literal, Union, Tuple
+
+if sys.version_info >= (3, 11):
+    from typing import Self
+else:
+    from typing_extensions import Self
+
 from fastfeishu.models import SheetProperties, CellStyle, FindCondition
 from fastfeishu.models.cell_style import StyleRangeData
 from fastfeishu.models.type import FeiShuCellImage, CellTypeConverter, FeiShuCellType
@@ -10,6 +19,7 @@ from yarl import URL
 from pathlib import Path
 
 from fastfeishu.core import FeiShuRequest
+from fastfeishu.core.client import FeiShuClient
 from fastfeishu.exceptions.exception import FeiShuException, FeiShuStyleException
 from fastfeishu.helpers import match_row_num_by_range, match_col_letter_by_range, base64_image, num_to_excel_col, excel_col_to_num
 from fastfeishu.utils.partition_grid import partition_grid
@@ -46,18 +56,19 @@ def _parse_cell_ref(ref: str):
 class FeiShuSheetOperations:
     """对 FeiShuRequest 类方法做读写入口的前后处理，并返回适合处理的返回值"""
 
-    def __init__(self, link: str, readonly: bool = False, app_id: str = None, app_secret: str = None):
+    def __init__(self, link: str, readonly: bool = False, app_id: str = None, app_secret: str = None, *, client: FeiShuClient | None = None):
         """初始化表格操作对象。
 
         :param link: 飞书表格链接
         :param readonly: 是否只读模式，True 时禁止一切写操作
+        :param client: 可复用已有客户端的鉴权，不能与应用凭证同时传入
         :param app_id: 应用 ID，不传则读取环境变量 ``FS_APP_ID``
         :param app_secret: 应用密钥，不传则读取环境变量 ``FS_APP_SECRET``
         """
         self._alter_header = True
         self._header = None
         self._readonly = readonly
-        self._request = FeiShuRequest(link, app_id=app_id, app_secret=app_secret)
+        self._request = FeiShuRequest(link, app_id=app_id, app_secret=app_secret, client=client)
 
     @property
     def header(self) -> List[str]:

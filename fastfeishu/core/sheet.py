@@ -1,3 +1,6 @@
+from __future__ import annotations
+
+from fastfeishu.core.client import FeiShuClient
 from fastfeishu.core.operations import FeiShuSheetOperations
 from typing import Union, Any, Optional, List, Generator, Dict, Literal, Type, Tuple, Callable
 from fastfeishu.helpers import num_to_excel_col, match_row_num_by_range, match_col_letter_by_range, excel_col_to_num, cell_is_blank
@@ -9,15 +12,16 @@ from fastfeishu.models.type import FeiShuCellType, FeiShuCellImage, FeiShuSheetI
 class FeiShuSheet(FeiShuSheetOperations, FeiShuInterface):
     """更直观的操作接口，并做了一些优化"""
 
-    def __init__(self, link: str, readonly: bool = False, app_id: str = None, app_secret: str = None):
+    def __init__(self, link: str, readonly: bool = False, app_id: str = None, app_secret: str = None, *, client: FeiShuClient | None = None):
         """初始化表格对象。
 
         :param link: 飞书表格链接
         :param readonly: 是否只读模式，True 时禁止一切写操作
+        :param client: 可复用已有客户端的鉴权，不能与应用凭证同时传入
         :param app_id: 应用 ID，不传则读取环境变量 ``FS_APP_ID``
         :param app_secret: 应用密钥，不传则读取环境变量 ``FS_APP_SECRET``
         """
-        super().__init__(link, readonly, app_id, app_secret)
+        super().__init__(link, readonly, app_id, app_secret, client=client)
 
     def get_index_by_col_name(self, col_name: str) -> int:
         """
