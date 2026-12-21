@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fastfeishu"
-version = "0.1.0"
+version = "0.2.0b1"
 description = "飞书电子表格、新版文档（Docx）和机器人消息的 Python 封装"
 readme = "README.md"
 requires-python = ">=3.9"
